@@ -56,6 +56,18 @@ class JarLoader {
 
     private val badInitJars: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    // 播放保护闸门（per-site jar 路径用）：由 SpiderLoader 注入，
+    // 避免爬虫层反向依赖 api/player 包。播放中为 true 时 parseJar 前拦截未装载的新 jar。
+    @Volatile
+    var playbackGuardActive: Boolean = false
+
+    // 播放保护辅助：该 jar URL 对应的 loader 是否已装载（含主 jar）。
+    // 已装载说明是「已知源」，播放中用户主动切回它必须放行；未装载才是「新 jar」，播放中挂起。
+    fun hasJarLoaded(jarUrl: String?): Boolean {
+        if (jarUrl.isNullOrEmpty()) return true
+        return loaders.containsKey(jarKey(jarUrl))
+    }
+
     fun load(cache: String): Boolean {
         val success = load(MAIN_KEY, File(cache))
         if (success) recent = MAIN_KEY
@@ -283,13 +295,6 @@ class JarLoader {
         }
     }
 
-    // 播放保护辅助：该 jar URL 对应的 loader 是否已装载（含主 jar）。
-    // 已装载说明是「已知源」，播放中用户主动切回它必须放行；未装载才是「新 jar」，播放中挂起。
-    fun hasJarLoaded(jarUrl: String?): Boolean {
-        if (jarUrl.isNullOrEmpty()) return true
-        return loaders.containsKey(jarKey(jarUrl))
-    }
-
     fun getSpider(key: String?, api: String?, ext: String?, jar: String?): Spider {
         val spiderKey = key ?: ""
         val spiderApi = api ?: ""
@@ -315,7 +320,18 @@ class JarLoader {
             val cachedAgain = spiders[spKey]
             if (cachedAgain != null) return cachedAgain
             try {
-                if (MAIN_KEY != jaKey) parseJar(jaKey, spiderJar)
+                if (MAIN_KEY != jaKey && !loaders.containsKey(jaKey)) {
+                    // 播放保护（per-site jar 路径）：getSpider → parseJar 不经过 SpiderLoader.loadJar，
+                    // 播放中切到「用新 per-site jar 的源」会在这里触发 Init.init()（SIGKILL 风险点）。
+                    // 与 SpiderLoader.loadJar 同一策略：播放中只放行已装载 jar，新 jar 返回空 spider。
+                    // 用户主动切源不受影响——切回已装载源（含主 jar）照常工作；
+                    // 全新源退出播放后重进即可加载。
+                    if (playbackGuardActive) {
+                        AppLog.i("echo-playback-guard: defer per-site jar key=" + jaKey)
+                        return SpiderNull()
+                    }
+                    parseJar(jaKey, spiderJar)
+                }
                 val loader = loaders[jaKey]
                 if (loader == null) return SpiderNull()
                 val spider = loader.loadClass("com.github.catvod.spider." + className(spiderApi)).newInstance() as Spider

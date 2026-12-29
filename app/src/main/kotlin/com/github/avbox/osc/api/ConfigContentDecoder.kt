@@ -251,7 +251,9 @@ object ConfigContentDecoder {
     /** 整段文本本身就是 base64（可夹空白，可带 base64:// 前缀）时解出 JSON；长度太短或含其它字符直接放弃。 */
     private fun decodePureBase64(text: String, depth: Int, acceptConfigOnly: Boolean): String? {
         val cleaned = BASE64_SCHEME_PREFIX_REGEX.replace(text.trimStart(), "").filterNot { it.isWhitespace() }
-        if (cleaned.length <= MIN_PURE_BASE64_LENGTH) return null
+        // 深度 > 0 时是递归内层：外层已确认整串可解，这里只放宽长度门槛（嵌套的中间层可能不足 100 字符）
+        val minLen = if (depth > 0) 8 else MIN_PURE_BASE64_LENGTH
+        if (cleaned.length < minLen) return null
         if (!PURE_BASE64_REGEX.matches(cleaned)) return null
         val decoded = decodeBase64Lenient(cleaned)
         if (decoded == null) {

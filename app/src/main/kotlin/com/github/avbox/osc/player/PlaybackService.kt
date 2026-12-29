@@ -511,7 +511,7 @@ class PlaybackService : Service() {
                     override fun currentVod(): VodInfo? = peek()?.controller()?.vod()
                     override fun isLiveMode(): Boolean = peek()?.isLiveMode() == true
                     override fun hasAttachedPage(): Boolean = peek()?.attachedPage() != null
-                    override fun isPlaybackStarted(): Boolean = peek()?.controller()?.isPlaybackStarted() == true
+                    override fun hasActiveMediaSession(): Boolean = hasActiveMediaSession()
                     override fun discardStartedContentOf(owners: List<String>) {
                         peek()?.discardStartedContentOf(owners)
                     }
@@ -576,6 +576,16 @@ class PlaybackService : Service() {
         fun isSupported(context: Context?): Boolean {
             if (context == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
             return !ScreenUtils.isTv(context)
+        }
+
+        // 播放保护（防 guard jar 杀进程）：媒体会话是否活跃。
+        // stopPlaybackSession 会 release 并置空 mediaSession，onCreate 重建——
+        // 所以「mediaSession != null 且 service 实例存活」= 正在播放或后台音频（含暂停）。
+        // 引擎 idle-release 期间（退出播放后 60 秒）会话已停止，不会误拦用户主动切源。
+        @JvmStatic
+        fun hasActiveMediaSession(): Boolean {
+            val service = instance ?: return false
+            return service.mediaSession != null
         }
 
         @JvmStatic

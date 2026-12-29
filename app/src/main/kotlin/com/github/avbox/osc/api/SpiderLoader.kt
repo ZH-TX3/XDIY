@@ -101,11 +101,15 @@ class SpiderLoader {
         if (jarLoader.guardSkipped) GUARD_SKIPPED_MSG else str(R.string.toast_jar_load_failed)
 
     // 播放保护是否生效：三个信号任一为真即认为「正在消费内容」——
-    // 前台播放页挂载 / 直播模式 / 本次进程内真正开始过播放（后台音频含暂停）。
+    // 前台播放页挂载 / 直播模式 / 媒体会话活跃（前台视频或后台音频，含暂停）。
     // 全部走 shared 层 PlaybackPorts，不直接依赖 player 包，避免 api→player 反向依赖。
+    // 结果同步写进 jarLoader.playbackGuardActive：getSpider → parseJar 的 per-site jar
+    // 路径不经过 loadJar，靠这个注入标志在爬虫层内自行拦截（爬虫层不反向依赖 api 包）。
     private fun isPlaybackProtectActive(): Boolean {
         val ports = PlaybackPorts.ports ?: return false
-        return ports.hasAttachedPage() || ports.isLiveMode() || ports.isPlaybackStarted()
+        val active = ports.hasAttachedPage() || ports.isLiveMode() || ports.hasActiveMediaSession()
+        jarLoader.playbackGuardActive = active
+        return active
     }
 
     private fun loadJarAsync(file: File?, callback: JarLoadCallback, epoch: Long) {
@@ -376,6 +380,8 @@ class SpiderLoader {
 
     fun getCSP(sourceBean: SourceBean): Spider {
         val api = sourceBean.api ?: ""
+        // 刷新播放保护闸门：getSpider → parseJar 的 per-site jar 加载靠这个标志拦截
+        isPlaybackProtectActive()
         if (api.endsWith(".js") || api.contains(".js?")) {
             currentPyKey = ""
             return jsLoader.getSpider(sourceBean.key, sourceBean.api, sourceBean.ext, sourceBean.jar)

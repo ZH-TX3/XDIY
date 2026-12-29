@@ -10,9 +10,10 @@ interface PlaybackDataPorts {
 
     fun hasAttachedPage(): Boolean
 
-    // 播放保护（防 guard jar 杀进程）：本次进程内是否已有真正开始过的播放（含后台音频/暂停中）。
-    // hasAttachedPage 只覆盖前台播放页，后台音频播放时页面已卸载，需要这个信号兜底。
-    fun isPlaybackStarted(): Boolean
+    // 播放保护（防 guard jar 杀进程）：媒体会话是否活跃——前台视频播放、后台音频（含暂停）。
+    // 引擎退出播放即释放会话，所以信号会话级精确，不会像「已开始过播放」粘性标志那样
+    // 在退出后 60 秒 idle-release 窗口内误拦用户切源。
+    fun hasActiveMediaSession(): Boolean
 
     fun discardStartedContentOf(owners: List<String>)
 
