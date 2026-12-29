@@ -129,3 +129,4 @@ logs/
 desktop/runtime/
 gradle.properties.local
 work/ [local-only]
+work/ [scratch]
