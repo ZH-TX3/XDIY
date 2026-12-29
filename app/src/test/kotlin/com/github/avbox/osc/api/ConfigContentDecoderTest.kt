@@ -533,10 +533,11 @@ class ConfigContentDecoderTest {
 
     @Test
     fun decode_base64InsideBase64() {
-        // base64 里又是 base64：两层解包后出配置
+        // base64 里又是 base64：两层解包后出配置。
+        // configJson 太短（67 字符），两层编码后只有 128 字符——递归内层门槛放宽
+        // 就是为了让这种短载荷能穿透（depth>0 时下限 8 字符）。外层长度断言删掉。
         val inner = b64(configJson)
         val outer = b64(inner)
-        assertTrue(outer.length >= 500 || configJson.length >= 100)
         assertEquals(configJson, ConfigContentDecoder.decode(outer))
     }
 
