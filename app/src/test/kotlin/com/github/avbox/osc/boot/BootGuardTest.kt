@@ -300,4 +300,44 @@ class BootGuardTest {
         assertTrue(BootGuard.looksSourceRelated(empty))
         assertTrue(BootGuard.looksSourceRelated(null))
     }
+
+    @Test
+    fun exitSelfCountsAsAbnormalExit() {
+        assertTrue(BootGuard.isAbnormalExitReason(1)) // REASON_EXIT_SELF
+        assertTrue(BootGuard.isAbnormalExitReason(2)) // REASON_SIGNALED
+        assertTrue(BootGuard.isAbnormalExitReason(4)) // REASON_CRASH
+        assertTrue(BootGuard.isAbnormalExitReason(5)) // REASON_CRASH_NATIVE
+        assertTrue(BootGuard.isAbnormalExitReason(6)) // REASON_ANR
+        assertFalse(BootGuard.isAbnormalExitReason(0)) // REASON_UNKNOWN
+        assertFalse(BootGuard.isAbnormalExitReason(10)) // REASON_USER_REQUESTED
+    }
+
+    @Test
+    fun fallbackPrefersRecentHistoryThenSubscribes() {
+        val history = listOf("https://bad/xc.json", "https://good/douban.json")
+        val subscribes = listOf("坏源\thttps://bad/xc.json", "高天\thttps://raw/gao.json")
+        assertEquals(
+            "https://good/douban.json",
+            BootGuard.pickFallbackUrl("https://bad/xc.json", history, subscribes, listOf("https://bad/xc.json")),
+        )
+    }
+
+    @Test
+    fun fallbackSkipsDisabledAndBlankEntries() {
+        val history = listOf("", "https://bad/xc.json")
+        val subscribes = listOf("坏源\thttps://bad/xc.json", "已禁\thttps://disabled/x.json", "可用\thttps://raw/ok.json")
+        assertEquals(
+            "https://raw/ok.json",
+            BootGuard.pickFallbackUrl("https://bad/xc.json", history, subscribes, listOf("https://disabled/x.json")),
+        )
+    }
+
+    @Test
+    fun fallbackEmptyWhenNothingUsable() {
+        assertEquals(
+            "",
+            BootGuard.pickFallbackUrl("https://bad/xc.json", listOf("https://bad/xc.json"), listOf("坏源\thttps://bad/xc.json"), emptyList()),
+        )
+        assertEquals("", BootGuard.pickFallbackUrl(null, emptyList(), emptyList(), emptyList()))
+    }
 }

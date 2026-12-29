@@ -1,9 +1,13 @@
 package com.github.avbox.osc.util
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+
+import androidx.core.content.ContextCompat
 
 import com.hjq.permissions.OnPermissionCallback
 import com.hjq.permissions.XXPermissions
@@ -29,26 +33,28 @@ object PermissionHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             return XXPermissions.isGrantedPermission(context, PermissionLists.getManageExternalStoragePermission())
         }
-        return XXPermissions.isGrantedPermissions(
-            context,
-            arrayOf<IPermission>(
-                PermissionLists.getReadExternalStoragePermission(),
-                PermissionLists.getWriteExternalStoragePermission()
-            )
-        )
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
     @JvmStatic
     fun requestStorage(activity: Activity, callback: OnPermissionCallback) {
         hostAskAt = SystemClock.elapsedRealtime()
-        val permissions: Array<IPermission> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
-            arrayOf(PermissionLists.getManageExternalStoragePermission())
-        else
-            arrayOf(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            XXPermissions.with(activity)
+                .permission(PermissionLists.getManageExternalStoragePermission())
+                .request(callback)
+            return
+        }
+        // XXPermissions 在 targetSdk >= 33 时拒绝申请旧存储权限（库的合规检查，与设备版本无关）。
+        // API < 30 的设备只能走旧权限，这里用 unchecked() 跳过库的 policy 检查，走系统原生请求。
+        XXPermissions.with(activity)
+            .permissions(arrayOf<IPermission>(
                 PermissionLists.getReadExternalStoragePermission(),
                 PermissionLists.getWriteExternalStoragePermission()
-            )
-        XXPermissions.with(activity).permissions(permissions).request(callback)
+            ))
+            .unchecked()
+            .request(callback)
     }
 
     @JvmStatic

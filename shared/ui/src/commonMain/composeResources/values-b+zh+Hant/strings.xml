@@ -228,6 +228,8 @@
     <string name="follow_save_settings">儲存設定</string>
     <string name="common_collect">收藏</string>
     <string name="config_load_failed">設定載入失敗</string>
+    <string name="toast_source_load_failed_switched">目前來源載入失敗，已切換到 %1$s</string>
+    <string name="boot_error_switch_source">換一個來源</string>
     <string name="toast_source_auto_disabled">該源無法使用，會導致當機，已自動停用（可在設定管理中重新啟用）</string>
     <string name="toast_press_again_to_exit">再按一次返回鍵退出</string>
 

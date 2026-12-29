@@ -5,11 +5,14 @@ import com.github.catvod.Proxy
 import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.api.BootGeneration
+import com.github.avbox.osc.api.BuiltinSources
 import com.github.avbox.osc.player.danmu.DanmakuApi
 import com.github.avbox.osc.player.danmu.DanmakuEnv
 import com.github.avbox.osc.player.danmu.DanmakuMessage
 import com.github.avbox.osc.api.SearchSourcesState
 import com.github.avbox.osc.api.ConfigRepository
+import com.github.avbox.osc.api.SpiderLoader
+import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.data.CurrentSubscription
 import com.github.avbox.osc.data.PlaybackPorts
 import com.github.avbox.osc.io.FileUtils
@@ -132,6 +135,7 @@ object AppBootstrap {
             Probe.trace("boot:bootstrapRepair") { FileUtils.repairBogusNativeLibs() }
             Probe.trace("boot:bootstrapBootGuard") { BootGuard.disableBootLoopingSource() }
             Probe.trace("boot:bootstrapServer") { ControlManager.get().startServer() }
+            Probe.trace("boot:seedBuiltinSources") { seedBuiltinSourcesIfNeeded() }
             startInit(forceFresh = false, offline = false, generation = generation)
         }
     }
@@ -178,42 +182,137 @@ object AppBootstrap {
                 if (!offline && !bootGeneration.isLatest(generation)) {
                     return@withLock
                 }
-                var dataInitOk = offline
-                var jarInitOk = offline
-                if (!dataInitOk) {
-                    val err = awaitLoadConfig(forceFresh)
-                    if (err != null) {
-                        if (err == "-1") {
-                            dataInitOk = true
-                            jarInitOk = true
-                        } else {
-                            if (bootGeneration.isLatest(generation)) {
-                                _state.value = Boot.Error(err)
-                            }
-                            return@withLock
+                if (offline) {
+                    finishReady(generation, offline = true, forceFresh = forceFresh)
+                    return@withLock
+                }
+                var switches = 0
+                var configFailure: String? = null
+                var jarFailure: String? = null
+                while (true) {
+                    val configErr = awaitLoadConfig(forceFresh)
+                    if (!bootGeneration.isLatest(generation)) return@withLock
+                    if (configErr == "-1") {
+                        configFailure = null
+                        jarFailure = null
+                        break
+                    }
+                    if (configErr == null) {
+                        val spider = ApiConfig.get().getSpider()
+                        if (spider.isNullOrEmpty()) {
+                            configFailure = null
+                            jarFailure = null
+                            break
                         }
-                    } else {
+                        val jarErr = awaitLoadJar()
                         if (!bootGeneration.isLatest(generation)) return@withLock
-                        dataInitOk = true
-                        if (ApiConfig.get().getSpider().isNullOrEmpty()) jarInitOk = true
+                        if (jarErr.isNullOrEmpty()) {
+                            configFailure = null
+                            jarFailure = null
+                            break
+                        }
+                        if (jarErr == SpiderLoader.GUARD_SKIPPED_MSG) {
+                            // 加固 jar 被跳过：若该配置仍有直连站可用则照常继续；
+                            // 若全是 spider 站（直连 0），首页会空白，按加载失败走换源兜底
+                            toast(jarErr, long = true)
+                            if (hasDirectSites()) {
+                                configFailure = null
+                                jarFailure = null
+                                break
+                            }
+                            configFailure = null
+                            jarFailure = jarErr
+                        }
+                        configFailure = null
+                        jarFailure = jarErr
+                    } else {
+                        configFailure = configErr
+                        jarFailure = null
                     }
+                    val failedUrl = KV.get(KVKeys.API_URL, "")
+                    markTriedFallback(failedUrl)
+                    if (switches >= MAX_FALLBACK_SWITCHES) break
+                    val fallback = pickFallbackSource(failedUrl)
+                    if (fallback.first.isEmpty()) break
+                    switches++
+                    switchToFallback(fallback.first, fallback.second)
                 }
-                if (dataInitOk && !jarInitOk) {
-                    val err = awaitLoadJar()
-                    jarInitOk = true
-                    if (!err.isNullOrEmpty() && bootGeneration.isLatest(generation)) toast(err)
+                if (configFailure != null) {
+                    _state.value = Boot.Error(configFailure)
+                    return@withLock
                 }
-                if (dataInitOk && jarInitOk && bootGeneration.isLatest(generation)) {
-                    ApiConfig.get().warmSearchSpiders()
-                    SearchSourcesState.refresh()
-                    _state.value = Boot.Ready(generation)
-                    if (!offline && !forceFresh) {
-                        scheduleConfigRefresh(generation)
-                        scheduleLiveConfigRefresh(generation)
-                    }
-                }
+                // jar 单独失败且已无可切换的源：保持原行为，提示后继续（直连站点仍可用）
+                if (jarFailure != null) toast(jarFailure, long = true)
+                finishReady(generation, offline = false, forceFresh = forceFresh)
             }
         }
+    }
+
+    private fun finishReady(generation: Long, offline: Boolean, forceFresh: Boolean) {
+        ApiConfig.get().warmSearchSpiders()
+        SearchSourcesState.refresh()
+        _state.value = Boot.Ready(generation)
+        if (!offline && !forceFresh) {
+            scheduleConfigRefresh(generation)
+            scheduleLiveConfigRefresh(generation)
+        }
+    }
+
+    private const val MAX_FALLBACK_SWITCHES = 3
+
+    // 运行中换源回退的已试 URL（会话内）：只在 initMutex 内读写，同一坏源不重复试，防死循环
+
+    // guard jar 被跳过后，判断当前配置是否还有直连站（type 0/1）可用；全空则首页会空白，需要换源
+    private fun hasDirectSites(): Boolean {
+        return ApiConfig.get().getSourceBeanList().any { it.type == 0 || it.type == 1 }
+    }
+    private val triedFallbackUrls = LinkedHashSet<String>()
+
+    private fun markTriedFallback(url: String) {
+        val value = url.trim { it <= ' ' }
+        if (value.isNotEmpty()) triedFallbackUrls.add(value)
+    }
+
+    private fun pickFallbackSource(badUrl: String): Pair<String, String> {
+        val bad = badUrl.trim { it <= ' ' }
+        val context = AppContextHolder.context() ?: return "" to ""
+        val subscribes: List<String> = KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>())
+        val subUrls = ArrayList<String>(subscribes.size)
+        for (line in subscribes) {
+            val url = HistoryHelper.apiLineUrl(line)
+            if (url.isNotEmpty() && !subUrls.contains(url)) subUrls.add(url)
+        }
+        if (subUrls.isEmpty()) return "" to ""
+        val builtin = BuiltinSources.load(context)
+        val ranked = ArrayList<String>(subUrls.size)
+        builtin.filter { it.status == "ok" }
+            .sortedByDescending { it.usableSites ?: it.sites }
+            .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
+        builtin.filter { it.status != "ok" }
+            .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
+        subUrls.forEach { if (!ranked.contains(it)) ranked.add(it) }
+        val excluded = ArrayList<String>(BootGuard.disabledSources())
+        excluded.addAll(triedFallbackUrls)
+        val pick = BootGuard.pickFallbackUrl(bad, ranked, emptyList(), excluded)
+        if (pick.isEmpty()) return "" to ""
+        val builtinName = builtin.firstOrNull { it.url == pick }?.name.orEmpty()
+        val subscribeName = subscribes.firstOrNull { HistoryHelper.apiLineUrl(it) == pick }
+            ?.let { HistoryHelper.apiLineName(it) }
+            .orEmpty()
+        val name = builtinName.ifEmpty { subscribeName }.ifEmpty { pick }
+        return pick to name
+    }
+
+    private fun switchToFallback(url: String, name: String) {
+        val previous = KV.get(KVKeys.API_URL, "")
+        markTriedFallback(previous)
+        markTriedFallback(url)
+        ConfigRepository.switchVodSource(url)
+        ApiConfig.get().invalidateVodConfig()
+        subscriptionCidFlow.value = CurrentSubscription.cid()
+        AppLog.i("echo-boot-fallback: switch " + previous + " -> " + url)
+        val context = AppContextHolder.context() ?: return
+        toast(context.getString(R.string.toast_source_load_failed_switched, name), long = true)
     }
 
     private const val CONFIG_CACHE_TTL_MS = 12 * 60 * 60 * 1000L
@@ -306,11 +405,34 @@ object AppBootstrap {
         return ApiConfig.get().loadJar(false, ApiConfig.get().getSpider())
     }
 
-    private fun toast(msg: String?) {
+    private const val KEY_BUILTIN_SEEDED = "builtin_sources_seeded"
+
+    private const val SUBSCRIBE_SPLIT = "\t"
+
+    // 首次启动且订阅列表为空时灌入内置源；只写一次 KV，不触碰 API_URL。
+    // 在 scope(Dispatchers.IO) 的启动序列里、startInit 之前同步执行，保证配置加载前落盘。
+    private fun seedBuiltinSourcesIfNeeded() {
+        if (KV.get(KEY_BUILTIN_SEEDED, false)) return
+        val existing = KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>())
+        if (existing.isNotEmpty()) {
+            KV.put(KEY_BUILTIN_SEEDED, true)
+            return
+        }
+        val context = AppContextHolder.context() ?: return
+        val sources = BuiltinSources.load(context)
+        if (sources.isEmpty()) return
+        val seeded = ArrayList<String>(sources.size)
+        sources.forEach { seeded.add((it.name.ifEmpty { it.url }) + SUBSCRIBE_SPLIT + it.url) }
+        KV.put(KVKeys.SUBSCRIBE_LIST, seeded)
+        KV.put(KEY_BUILTIN_SEEDED, true)
+    }
+
+    private fun toast(msg: String?, long: Boolean = false) {
         if (msg.isNullOrEmpty()) return
         val context = AppContextHolder.context() ?: return
+        val duration = if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
         android.os.Handler(android.os.Looper.getMainLooper()).post {
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, msg, duration).show()
         }
     }
 }

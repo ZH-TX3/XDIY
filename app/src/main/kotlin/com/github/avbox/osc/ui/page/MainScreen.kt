@@ -8,8 +8,10 @@ import android.os.Build
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -61,6 +63,7 @@ import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.avbox.osc.R
 import com.github.avbox.osc.server.ControlManager
+import com.github.avbox.osc.ui.ConfigManageActivity
 import com.github.avbox.osc.ui.LivePlayActivity
 import com.github.avbox.osc.ui.components.AVBoxAlertDialog
 import com.github.avbox.osc.ui.components.LocalTopBarGlassPauseRecording
@@ -109,15 +112,24 @@ fun MainScreen() {
 
 @Composable
 private fun BootErrorDialog(msg: String) {
+    val context = LocalContext.current
     AVBoxAlertDialog(
         onDismissRequest = {},
         dismissible = false,
         title = { Text(stringResource(Res.string.config_load_failed)) },
         text = { Text(msg) },
         confirmButton = {
-            val dismissThen = LocalSheetDismissThen.current
-            TextButton(onClick = { dismissThen { AppBootstrap.retry() } }) {
-                Text(stringResource(Res.string.common_retry))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val dismissThen = LocalSheetDismissThen.current
+                TextButton(onClick = { dismissThen { ConfigManageActivity.start(context) } }) {
+                    Text(stringResource(Res.string.boot_error_switch_source))
+                }
+                TextButton(onClick = { dismissThen { AppBootstrap.retry() } }) {
+                    Text(stringResource(Res.string.common_retry))
+                }
             }
         },
         dismissButton = {

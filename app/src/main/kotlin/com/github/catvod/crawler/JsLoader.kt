@@ -45,6 +45,11 @@ class JsLoader {
     }
 
     private fun loadClassLoader(jar: String, key: String): Boolean {
+        // js jar 也可能内嵌 guard 载荷（*.guard / LoadNiMa），加载前同样拦截，防 SIG 9 杀进程。
+        if (isGuardJar(File(jar))) {
+            AppLog.i("echo--js-jar-guard-skip: " + jar)
+            return false
+        }
         var success = false
         var classInit: Class<*>? = null
         try {
@@ -84,6 +89,26 @@ class JsLoader {
             AppLog.e("JsLoader", th)
         }
         return success
+    }
+
+    private fun isGuardJar(file: File): Boolean {
+        return try {
+            java.util.zip.ZipFile(file).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.name.endsWith(".guard")) return true
+                    if (entry.name == "classes.dex") {
+                        val text = String(zip.getInputStream(entry).readBytes(), Charsets.ISO_8859_1)
+                        if (text.contains("BaseSpiderGuard") || text.contains("Lcom/github/catvod/spider/DexNative;") || text.contains("LoadNiMa")) return true
+                    }
+                }
+                false
+            }
+        } catch (th: Throwable) {
+            AppLog.e("JsLoader", th)
+            false
+        }
     }
 
     private fun loadJarInternal(jar: String, md5: String, key: String): Class<*>? {

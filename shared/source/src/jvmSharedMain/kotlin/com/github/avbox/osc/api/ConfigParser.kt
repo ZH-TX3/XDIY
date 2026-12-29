@@ -23,6 +23,8 @@ object ConfigParser {
 
     private val gson = Gson()
 
+    private val DEPOT_URL_KEYS = arrayOf("url", "api", "url2")
+
     private fun isEmpty(text: String?): Boolean {
         return text == null || text.length == 0
     }
@@ -176,21 +178,76 @@ object ConfigParser {
     fun parseApiCollection(jsonStr: String?): ArrayList<String> {
         val apiLines = ArrayList<String>()
         try {
-            val json = trimJsonObject(jsonStr)
+            if (jsonStr == null) return apiLines
+            var text = jsonStr.trim { it <= ' ' }
+            if (text.startsWith("\uFEFF")) text = text.substring(1).trim { it <= ' ' }
+            if (text.isEmpty()) return apiLines
+            if (text.startsWith("[")) {
+                val arrayJson = trimJsonArray(text)
+                if (arrayJson.isEmpty()) return apiLines
+                appendDepotItems(gson.fromJson(arrayJson, JsonArray::class.java), apiLines)
+                return apiLines
+            }
+            val json = trimJsonObject(text)
             if (isEmpty(json)) {
                 return apiLines
             }
-            val infoJson = gson.fromJson(json, JsonObject::class.java)
-            if (!isDepotJson(infoJson)) {
+            val infoJson = try {
+                gson.fromJson(json, JsonObject::class.java)
+            } catch (ignored: Throwable) {
+                null
+            }
+            if (infoJson == null || infoJson.has("sites")) {
                 return apiLines
             }
-            for (item in SourceDepot.arrayFrom(infoJson.get("urls").asJsonArray)) {
-                apiLines.add(HistoryHelper.buildApiLine(item.getName(), item.getUrl()))
+            for (entry in infoJson.entrySet()) {
+                if (entry.key != "urls" && entry.key != "storeHouse") continue
+                val value = entry.value
+                if (value != null && value.isJsonArray) {
+                    appendDepotItems(value.asJsonArray, apiLines)
+                }
             }
         } catch (ignored: Throwable) {
             AppLog.d("ApiConfig", "api lines parse failed, keep lines so far")
         }
         return apiLines
+    }
+
+    private fun trimJsonArray(content: String?): String {
+        if (content == null) return ""
+        val text = content.trim { it <= ' ' }
+        val start = text.indexOf("[")
+        val end = text.lastIndexOf("]")
+        if (start >= 0 && end > start) {
+            return text.substring(start, end + 1)
+        }
+        return ""
+    }
+
+    private fun appendDepotItems(array: JsonArray?, out: ArrayList<String>) {
+        if (array == null) return
+        for (element in array) {
+            if (element == null || element.isJsonNull) continue
+            var name = ""
+            var url = ""
+            if (element.isJsonObject) {
+                val obj = element.asJsonObject
+                name = SourceDepot.string(obj, "name")
+                url = firstDepotUrl(obj)
+            } else if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+                url = element.asString
+            }
+            if (url.trim { it <= ' ' }.isEmpty()) continue
+            out.add(HistoryHelper.buildApiLine(name, url))
+        }
+    }
+
+    private fun firstDepotUrl(obj: JsonObject): String {
+        for (key in DEPOT_URL_KEYS) {
+            val value = SourceDepot.string(obj, key)
+            if (value.trim { it <= ' ' }.isNotEmpty()) return value
+        }
+        return ""
     }
 
     @JvmStatic

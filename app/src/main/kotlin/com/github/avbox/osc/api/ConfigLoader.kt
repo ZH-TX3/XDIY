@@ -25,6 +25,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.InputStreamReader
 import java.util.ArrayList
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -32,6 +33,7 @@ import java.util.function.Supplier
 
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class ConfigLoader(private val owner: ApiConfig) {
     private val configLoadExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -507,15 +509,27 @@ class ConfigLoader(private val owner: ApiConfig) {
         fun error(error: String?)
     }
 
-    private fun fetchConfigAsync(apiUrl: String, requestUrl: String, configKey: String?, kind: String, callback: ConfigFetchCallback) {
+    private fun fetchConfigAsync(
+            apiUrl: String,
+            requestUrl: String,
+            configKey: String?,
+            kind: String,
+            callback: ConfigFetchCallback,
+            htmlHops: Int = 0,
+            attemptIndex: Int = 0
+    ) {
         configLoadExecutor.execute(Runnable {
+            val attemptUrls = buildFetchAttempts(requestUrl)
+            val fetchUrl = attemptUrls.getOrElse(attemptIndex) { requestUrl }
             var result = ""
             var error: String? = ""
             var response: okhttp3.Response? = null
             var call: okhttp3.Call? = null
+            var bodyObtained = false
+            var landingUrl: String? = null
             try {
                 val request = okhttp3.Request.Builder()
-                        .url(requestUrl)
+                        .url(fetchUrl)
                         .build()
                 var client: okhttp3.OkHttpClient? = HttpClients.defaultClient
                 if (client == null) client = com.github.catvod.net.OkHttp.client()
@@ -528,13 +542,32 @@ class ConfigLoader(private val owner: ApiConfig) {
                 } else if (response.body == null) {
                     error = "empty body"
                 } else {
-                    result = requireNotNull(ApiConfig.FindResult(response.body.string(), configKey)) { "find result failed" }
-                    val packedPy = PySourcePack.packUrl(apiUrl, result)
-                    if (packedPy != null) result = packedPy
-                    if (apiUrl.startsWith("clan")) {
-                        result = ConfigParser.clanContentFix(ConfigParser.clanToAddress(apiUrl, Supplier { ApiConfig.localFileBase() }), result)
+                    bodyObtained = true
+                    val contentType = response.header("Content-Type") ?: ""
+                    val imageBody = contentType.startsWith("image/", ignoreCase = true) ||
+                            ConfigContentDecoder.hasImageMagic(response.peekBody(4).bytes())
+                    val bodyText = if (imageBody) {
+                        ConfigContentDecoder.decode(response.body.bytes())
+                            ?: throw IllegalStateException("image config decode failed")
+                    } else {
+                        response.body.string()
                     }
-                    result = ConfigParser.fixContentPath(apiUrl, result, Supplier { ApiConfig.localFileBase() })
+                    if (isHtmlLandingBody(bodyText)) {
+                        if (htmlHops < MAX_HTML_HOPS) {
+                            landingUrl = pickLandingConfigUrl(extractConfigLinks(bodyText, fetchUrl), fetchUrl)
+                        }
+                        if (landingUrl == null) {
+                            error = "html landing page without config link"
+                        }
+                    } else {
+                        result = requireNotNull(ApiConfig.FindResult(bodyText, configKey)) { "find result failed" }
+                        val packedPy = PySourcePack.packUrl(apiUrl, result)
+                        if (packedPy != null) result = packedPy
+                        if (apiUrl.startsWith("clan")) {
+                            result = ConfigParser.clanContentFix(ConfigParser.clanToAddress(apiUrl, Supplier { ApiConfig.localFileBase() }), result)
+                        }
+                        result = ConfigParser.fixContentPath(apiUrl, result, Supplier { ApiConfig.localFileBase() })
+                    }
                 }
             } catch (th: Throwable) {
                 error = th.message
@@ -543,14 +576,75 @@ class ConfigLoader(private val owner: ApiConfig) {
                 if (call != null && activeFetches[kind] === call) activeFetches.remove(kind)
                 if (response != null) SpiderLoader.closeQuietly(response.body)
             }
-            val finalResult = result
+            val nextLanding = landingUrl
+            if (nextLanding != null) {
+                AppLog.i("echo-config-html-landing: " + fetchUrl + " -> " + nextLanding)
+                fetchConfigAsync(apiUrl, nextLanding, configKey, kind, callback, htmlHops + 1, 0)
+                return@Runnable
+            }
             val finalError = error
+            if (!TextUtils.isEmpty(finalError)) {
+                val nextAttempt = attemptIndex + 1
+                if (!bodyObtained && attemptUrls.size > nextAttempt && call?.isCanceled() != true) {
+                    val mirrorUrl = attemptUrls[nextAttempt]
+                    AppLog.i("echo-config-mirror: " + fetchUrl + " 失败，改用镜像 " + mirrorUrl)
+                    fetchConfigAsync(apiUrl, requestUrl, configKey, kind, callback, htmlHops, nextAttempt)
+                    return@Runnable
+                }
+            }
+            val finalResult = result
             if (TextUtils.isEmpty(finalError)) {
                 callback.success(finalResult)
             } else {
                 callback.error(finalError)
             }
         })
+    }
+
+    private fun buildFetchAttempts(requestUrl: String): List<String> {
+        if (!isGithubRawUrl(requestUrl)) return listOf(requestUrl)
+        val attempts = ArrayList<String>(1 + GITHUB_RAW_PROXIES.size)
+        attempts.add(requestUrl)
+        for (proxy in GITHUB_RAW_PROXIES) attempts.add(proxy + requestUrl)
+        return attempts
+    }
+
+    private fun isGithubRawUrl(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host?.lowercase(Locale.ROOT) ?: return false
+        if (host == "raw.githubusercontent.com") return true
+        if (host.startsWith("raw.gitmirror.")) return true
+        if (host.startsWith("raw.githubusercontents.")) return true
+        return host == "raw.kgithub.com"
+    }
+
+    private fun isHtmlLandingBody(body: String): Boolean {
+        var start = 0
+        while (start < body.length && (body[start].code == 0xFEFF || body[start].isWhitespace())) start++
+        if (start >= body.length || body[start] != '<') return false
+        val head = body.substring(start, minOf(body.length, start + 4096)).lowercase(Locale.ROOT)
+        return head.contains("<html") || head.contains("<!doctype") ||
+                head.contains("<body") || head.contains("<head")
+    }
+
+    private fun pickLandingConfigUrl(links: List<String>, currentUrl: String): String? {
+        var fallback: String? = null
+        for (link in links) {
+            val lower = link.lowercase(Locale.ROOT)
+            if (!lower.startsWith("http://") && !lower.startsWith("https://")) continue
+            if (link == currentUrl) continue
+            if (fallback == null) fallback = link
+            if (isJsonConfigLink(link)) return link
+        }
+        return fallback
+    }
+
+    private fun isJsonConfigLink(link: String): Boolean {
+        var path = link
+        val hash = path.indexOf('#')
+        if (hash >= 0) path = path.substring(0, hash)
+        val query = path.indexOf('?')
+        if (query >= 0) path = path.substring(0, query)
+        return path.lowercase(Locale.ROOT).endsWith(".json")
     }
 
     private fun readConfigFile(f: File): String {
@@ -570,5 +664,7 @@ class ConfigLoader(private val owner: ApiConfig) {
         private const val KIND_REFRESH = "refresh"
         private const val KIND_LIVE = "live"
         private const val KIND_LIVE_REFRESH = "live_refresh"
+        private const val MAX_HTML_HOPS = 1
+        private val GITHUB_RAW_PROXIES = arrayOf("https://gh-proxy.org/", "https://gh-proxy.com/")
     }
 }

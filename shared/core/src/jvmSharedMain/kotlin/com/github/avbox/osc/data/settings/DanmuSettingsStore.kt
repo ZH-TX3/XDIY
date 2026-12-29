@@ -5,7 +5,7 @@ import com.github.avbox.osc.util.KVKeys
 import kotlinx.coroutines.flow.StateFlow
 
 data class DanmuSettingsSnapshot(
-    val open: Boolean = true,
+    val open: Boolean = false,
     val maxLine: Int = 6,
     val speed: Float = 1.5f,
     val alpha: Float = 1.0f,
@@ -92,7 +92,7 @@ object DanmuSettingsStore {
     internal fun reloadForTest() = slot.reload { load() }
 
     private fun load(): DanmuSettingsSnapshot = DanmuSettingsSnapshot(
-        open = KV.get(KVKeys.DANMU_OPEN, true),
+        open = KV.get(KVKeys.DANMU_OPEN, false),
         maxLine = KV.get(KVKeys.DANMU_MAX_LINE, DEFAULT_MAX_LINE).coerceIn(MAX_LINE_MIN, MAX_LINE_MAX),
         speed = KV.get(KVKeys.DANMU_SPEED, DEFAULT_SPEED),
         alpha = KV.get(KVKeys.DANMU_ALPHA, DEFAULT_ALPHA).coerceIn(ALPHA_MIN, ALPHA_MAX),

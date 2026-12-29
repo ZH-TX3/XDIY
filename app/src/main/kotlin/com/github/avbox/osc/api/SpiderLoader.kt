@@ -11,6 +11,7 @@ import com.github.catvod.crawler.Spider
 import com.github.catvod.crawler.python.IPyLoader
 import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.data.PlaybackPorts
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.BootGuard
@@ -94,6 +95,17 @@ class SpiderLoader {
 
     private interface JarDownloadCallback {
         fun complete(file: File?, error: String?)
+    }
+
+    private fun jarLoadError(): String =
+        if (jarLoader.guardSkipped) GUARD_SKIPPED_MSG else str(R.string.toast_jar_load_failed)
+
+    // 播放保护是否生效：三个信号任一为真即认为「正在消费内容」——
+    // 前台播放页挂载 / 直播模式 / 本次进程内真正开始过播放（后台音频含暂停）。
+    // 全部走 shared 层 PlaybackPorts，不直接依赖 player 包，避免 api→player 反向依赖。
+    private fun isPlaybackProtectActive(): Boolean {
+        val ports = PlaybackPorts.ports ?: return false
+        return ports.hasAttachedPage() || ports.isLiveMode() || ports.isPlaybackStarted()
     }
 
     private fun loadJarAsync(file: File?, callback: JarLoadCallback, epoch: Long) {
@@ -233,7 +245,20 @@ class SpiderLoader {
     private fun loadJar(useCache: Boolean, spider: String, callback: ApiConfig.LoadConfigCallback, retryCount: Int, epoch: Long) {
         if (isJarLoadStale(epoch)) {
             AppLog.debugI("echo-switch: abort stale jar load")
-            callback.error(str(R.string.toast_jar_load_failed))
+            callback.error(jarLoadError())
+            return
+        }
+        // 播放保护：播放中禁止装载「从未装载过的新 jar」。
+        // 第三方 guard jar 的 Init.init() 校验宿主包名失败会 native 层 SIGKILL 整个进程，
+        // 播放被杀的代价比「新源暂时用不了」高得多。这里只拦非用户主动路径：
+        // 配置自动刷新（AppBootstrap.applyRefreshedConfig）走 useCache=false 的重载；
+        // 用户在播放页主动切源时页面必然处于播放状态且意图明确，但切源走的是
+        // clearLoader → loadJar 链，加载的仍是「新 jar」——为不堵死主动切源，
+        // 以「该 jar 是否已在加载器缓存」为分界：已在缓存 → 放行（用户切回已知源不受影响）；
+        // 不在缓存 → 挂起本次装载，下载动作也不做，配置缓存已落盘，退出播放后重新进页自动补载。
+        if (isPlaybackProtectActive() && !jarLoader.hasJarLoaded(spider)) {
+            AppLog.i("echo-playback-guard: defer jar load during playback url=" + RegexUtils.getPattern(";md5;").split(spider)[0])
+            callback.error(PLAYBACK_DEFERRED_MSG)
             return
         }
         val urls = RegexUtils.getPattern(";md5;").split(spider)
@@ -255,7 +280,7 @@ class SpiderLoader {
                             if (success) {
                                 callback.success()
                             } else {
-                                callback.error(str(R.string.toast_jar_load_failed))
+                                callback.error(jarLoadError())
                             }
                         }
                     }, epoch)
@@ -264,7 +289,7 @@ class SpiderLoader {
                 if (jarLoader.load(cache.absolutePath)) {
                     callback.success()
                 } else {
-                    callback.error(str(R.string.toast_jar_load_failed))
+                    callback.error(jarLoadError())
                 }
                 return
             }
@@ -296,6 +321,8 @@ class SpiderLoader {
         val requestUrl = jarUrl
         downloadJarAsync(requestUrl, isJarInImg, cache, object : JarDownloadCallback {
             private fun retryLoad(reason: String): Boolean {
+                // 加固 jar 重试也是白下，直接返回让上层拿到 guard 跳过文案
+                if (jarLoader.guardSkipped) return false
                 if (retryCount >= LOAD_JAR_MAX_RETRY) return false
                 if (isJarLoadStale(epoch)) {
                     AppLog.debugI("echo-switch: abort stale jar retry")
@@ -319,7 +346,7 @@ class SpiderLoader {
                             } else {
                                 AppLog.e("echo---jar Loader returned false")
                                 if (retryLoad("loader_false")) return
-                                callback.error(str(R.string.toast_jar_load_failed))
+                                callback.error(jarLoadError())
                             }
                         }
                     }, epoch)
@@ -512,6 +539,11 @@ class SpiderLoader {
 
     companion object {
         private const val LOAD_JAR_MAX_RETRY = 1
+
+        const val GUARD_SKIPPED_MSG = "该源使用加固爬虫（Guard），已跳过加载（仅直连站点可用）"
+
+        // 播放保护挂起时的提示文案：上层把它当普通 jar 失败 toast，用户能感知到「播放中没换源」
+        const val PLAYBACK_DEFERRED_MSG = "播放中暂不加载新爬虫源，退出播放后重试" // i18n: keep
 
         @JvmStatic
         fun closeQuietly(closeable: Closeable?) {

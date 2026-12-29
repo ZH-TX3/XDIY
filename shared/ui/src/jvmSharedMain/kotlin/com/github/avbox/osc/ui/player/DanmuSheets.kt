@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,7 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
         val dismissThen = LocalPlayerSheetDismissThen.current
         SheetPanel(width = playerDim(PlayerDims.VS_520)) {
             val settings = sheet.settings()
+            var open by remember { mutableStateOf(settings.open) }
             var colorIdx by remember { mutableIntStateOf(if (settings.randomColor) 1 else 0) }
             var speedIdx by remember {
                 mutableIntStateOf(DANMU_SPEEDS.indexOf(settings.speed).coerceAtLeast(0))
@@ -69,6 +71,17 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                 sheet.onSettingsApplied(forColor)
             }
 
+            SheetLabelRow(stringResource(Res.string.settings_danmu_switch)) {
+                Switch(
+                    checked = open,
+                    onCheckedChange = { checked ->
+                        open = checked
+                        sheet.actions.setOpen(checked)
+                        postSettings(false)
+                    },
+                )
+                Spacer(Modifier.weight(1f))
+            }
             SheetLabelRow(stringResource(Res.string.danmu_online)) {
                 SheetButton(
                     text = stringResource(Res.string.common_search),

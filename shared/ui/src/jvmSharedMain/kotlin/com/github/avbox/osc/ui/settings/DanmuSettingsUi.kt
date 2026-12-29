@@ -1,7 +1,7 @@
 package com.github.avbox.osc.ui.settings
 
 data class DanmuSettingsUi(
-    val open: Boolean = true,
+    val open: Boolean = false,
     val maxLine: Int = 6,
     val speed: Float = 1.5f,
     val alpha: Float = 1.0f,

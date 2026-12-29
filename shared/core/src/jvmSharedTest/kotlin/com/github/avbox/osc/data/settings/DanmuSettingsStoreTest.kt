@@ -23,7 +23,7 @@ class DanmuSettingsStoreTest {
     @Test
     fun defaultsComeFromEmptyStorage() {
         val current = DanmuSettingsStore.current
-        assertTrue(current.open)
+        assertFalse(current.open)
         assertEquals(6, current.maxLine)
         assertEquals(1.5f, current.speed, 0f)
         assertEquals(1.0f, current.alpha, 0f)

@@ -133,13 +133,19 @@ class ConfigManageActivity : BaseActivity() {
     }
 
     private fun inForeignTask(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return false
         val tasks = try {
             (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.appTasks
         } catch (th: Throwable) {
             AppLog.e("ConfigManageActivity", th)
             null
         } ?: return false
-        return tasks.none { it.taskInfo?.taskId == taskId }
+        return try {
+            tasks.none { it.taskInfo?.taskId == taskId }
+        } catch (th: Throwable) {
+            AppLog.e("ConfigManageActivity", th)
+            false
+        }
     }
 
     private fun leavePage() {

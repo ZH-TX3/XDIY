@@ -45,7 +45,6 @@ import java.nio.charset.Charset
 import java.util.ArrayList
 import java.util.HashMap
 import java.util.LinkedHashMap
-import java.util.Locale
 
 class ApiConfig private constructor() {
     @Volatile
@@ -802,7 +801,9 @@ class ApiConfig private constructor() {
         @JvmStatic
         fun FindResult(json: String, configKey: String?): String? {
             var out: String? = json
-            var content = json
+            // 有 ;pk; 密钥时走「解码分支必须解出配置」门槛：解出 JSON 但缺 sites/urls/lives/storeHouse
+            // 的内容不算成功，继续走后面的 2423/ECB 分支（带 key 的地址就是要解密的，透传无意义）
+            var content = ConfigContentDecoder.normalize(json, configKey != null)
             try {
                 if (AES.isJson(content)) return content
                 val pattern = RegexUtils.getPattern("[A-Za-z0-9]{8}\\*\\*")
@@ -813,12 +814,7 @@ class ApiConfig private constructor() {
                 }
                 content = content.trim { it <= ' ' }
                 if (content.startsWith("2423")) {
-                    content = content.replace(Regex("\\s+"), "")
-                    val data = content.substring(content.indexOf("2324") + 4, content.length - 26)
-                    content = String(AES.toBytes(content), Charset.defaultCharset()).lowercase(Locale.getDefault())
-                    val key = AES.rightPadding(content.substring(content.indexOf("\$#") + 2, content.indexOf("#\$")), "0", 16)
-                    val iv = AES.rightPadding(content.substring(content.length - 13), "0", 16)
-                    out = AES.CBC(data, key, iv)
+                    out = ConfigContentDecoder.decode2423(content)
                 } else if (configKey != null && !AES.isJson(content)) {
                     out = AES.ECB(content, configKey)
                 } else {

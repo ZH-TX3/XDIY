@@ -14,6 +14,9 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
     val vm: ConfigManageViewModel = viewModel(factory = ConfigManageViewModel.defaultFactory())
 
     val vodItems by vm.vodItems.collectAsState()
+    val builtinSources by vm.builtinSources.collectAsState()
+    val probeResults by vm.probeResults.collectAsState()
+    val probing by vm.probing.collectAsState()
     val liveItems by vm.liveItems.collectAsState()
     val activeUrl by vm.activeUrl.collectAsState()
     val liveActiveUrl by vm.liveActiveUrl.collectAsState()
@@ -30,6 +33,9 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
     ConfigManageScreen(
         state = ConfigManageUiState(
             vodItems = vodItems,
+            builtinSources = builtinSources,
+            probeResults = probeResults,
+            probing = probing,
             liveItems = liveItems,
             activeUrl = activeUrl,
             liveActiveUrl = liveActiveUrl,
@@ -59,6 +65,10 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
             deleteSelected = { vm.deleteSelected(it) },
             commitAdd = { vod, name, url -> vm.commitAdd(vod, name, url) },
             commitEdit = { vod, target, name, url -> vm.commitEdit(vod, target, name, url) },
+            addBuiltin = { vm.addBuiltin(it) },
+            importAllBuiltin = { vm.importAllBuiltin() },
+            probeOne = { vm.probeOne(it) },
+            probeAll = { vm.probeAll() },
             tmdb = remember(vm) { vm.tmdbActions() },
             pickLocalFile = { onPicked ->
                 (context as? ConfigManageActivity)?.launchLocalConfig { pickedName, pickedApi ->

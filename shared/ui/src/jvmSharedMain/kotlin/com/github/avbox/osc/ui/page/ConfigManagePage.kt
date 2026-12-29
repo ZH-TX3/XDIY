@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -56,7 +57,6 @@ import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.CapsuleSegmentedButton
 import com.github.avbox.osc.ui.components.LoadState
-import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.LoadStateOverlay
 import com.github.avbox.osc.ui.components.LoadStateOverlayData
 import com.github.avbox.osc.ui.components.LocalSheetDismiss
@@ -106,7 +106,7 @@ fun ConfigManageScreen(
     val isTmdb = mode == ConfigMode.Tmdb
     val currentItems = if (isVod) state.vodItems else state.liveItems
 
-    val configOverlay = if (isVod && currentItems.isEmpty()) {
+    val configOverlay = if (isVod && currentItems.isEmpty() && state.builtinSources.isEmpty()) {
         LoadStateOverlayData(
             state = LoadState.Empty,
             emptyText = stringResource(Res.string.config_empty_subscribe),
@@ -296,38 +296,39 @@ fun ConfigManageScreen(
                         actions = actions.tmdb,
                         testing = state.tmdbTesting,
                     )
+                } else if (vodMode) {
+                    VodSourceList(
+                        state = state,
+                        actions = actions,
+                        focusManager = focusManager,
+                    )
                 } else if (configItems.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        if (!vodMode) {
-                            FollowVodCard(
-                                checked = state.liveFollow,
-                                subtitle = if (state.activeUrl.isEmpty()) {
-                                    stringResource(Res.string.config_no_vod_source)
-                                } else {
-                                    stringResource(Res.string.config_current_vod_source, vodBadge)
-                                },
-                                onFollow = { actions.followLiveNow() },
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .padding(start = 16.dp, end = 16.dp, top = 24.dp),
-                            )
-                        }
+                        FollowVodCard(
+                            checked = state.liveFollow,
+                            subtitle = if (state.activeUrl.isEmpty()) {
+                                stringResource(Res.string.config_no_vod_source)
+                            } else {
+                                stringResource(Res.string.config_current_vod_source, vodBadge)
+                            },
+                            onFollow = { actions.followLiveNow() },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(start = 16.dp, end = 16.dp, top = 24.dp),
+                        )
                     }
                 } else {
                     val ordered = remember(
                         configItems,
-                        state.activeUrl,
                         state.liveActiveUrl,
                         state.liveFollow,
-                        vodMode,
                     ) {
                         configItems.sortedByDescending {
                             val url = parseSubscribe(it).url
-                            if (vodMode) url == state.activeUrl
-                            else !state.liveFollow && url == state.liveActiveUrl
+                            !state.liveFollow && url == state.liveActiveUrl
                         }
                     }
-                    val orderedKeys = remember(ordered) { ordered.uniqueLazyKeys { "${m.name}#$it" } }
+                    val orderedKeys = remember(ordered) { ordered.uniqueLazyKeys { "Live#$it" } }
                     LazyColumn(
                         state = rememberLazyListState(),
                         modifier = Modifier
@@ -341,35 +342,28 @@ fun ConfigManageScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (!vodMode) {
-                            item(key = "Live#follow") {
-                                FollowVodCard(
-                                    checked = state.liveFollow,
-                                    subtitle = if (state.activeUrl.isEmpty()) {
-                                        stringResource(Res.string.config_no_vod_source)
-                                    } else {
-                                        stringResource(Res.string.config_current_vod_source, vodBadge)
-                                    },
-                                    onFollow = { actions.followLiveNow() },
-                                    modifier = Modifier.animateItem(
-                                        fadeInSpec = motionEffectsSpec(),
-                                        placementSpec = motionSpatialSpec(),
-                                        fadeOutSpec = motionEffectsSpec(),
-                                    ),
-                                )
-                            }
+                        item(key = "Live#follow") {
+                            FollowVodCard(
+                                checked = state.liveFollow,
+                                subtitle = if (state.activeUrl.isEmpty()) {
+                                    stringResource(Res.string.config_no_vod_source)
+                                } else {
+                                    stringResource(Res.string.config_current_vod_source, vodBadge)
+                                },
+                                onFollow = { actions.followLiveNow() },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = motionEffectsSpec(),
+                                    placementSpec = motionSpatialSpec(),
+                                    fadeOutSpec = motionEffectsSpec(),
+                                ),
+                            )
                         }
                         itemsIndexed(ordered, key = { index, _ -> orderedKeys.getOrElse(index) { "__idx_$index" } }) { _, value ->
                             val item = parseSubscribe(value)
-                            val inUse = if (vodMode) {
-                                item.url == state.activeUrl ||
-                                    HistoryHelper.isApiLineSourceOf(item.url, state.activeUrl)
-                            } else {
-                                !state.liveFollow && (
-                                    item.url == state.liveActiveUrl ||
-                                        HistoryHelper.isLiveApiLineSourceOf(item.url, state.liveActiveUrl)
-                                    )
-                            }
+                            val inUse = !state.liveFollow && (
+                                item.url == state.liveActiveUrl ||
+                                    HistoryHelper.isLiveApiLineSourceOf(item.url, state.liveActiveUrl)
+                                )
                             SubscribeCard(
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = motionEffectsSpec(),
@@ -385,7 +379,7 @@ fun ConfigManageScreen(
                                     if (state.manageMode) {
                                         actions.toggleSelected(value)
                                     } else {
-                                        actions.requestSwitch(item, vodMode)
+                                        actions.requestSwitch(item, false)
                                     }
                                 },
                                 onLongClick = {
@@ -393,8 +387,8 @@ fun ConfigManageScreen(
                                 },
                                 onCheckedChange = { checked ->
                                     if (checked) {
-                                        actions.requestSwitch(item, vodMode)
-                                    } else if (!vodMode) {
+                                        actions.requestSwitch(item, false)
+                                    } else {
                                         actions.followLiveNow()
                                     }
                                 },
@@ -728,4 +722,341 @@ private fun AddSubscribeDialog(
             ) { Text(stringResource(Res.string.common_save)) }
         },
     )
+}
+
+private const val BUILTIN_SECTION_TITLE = "推荐源" // i18n: keep
+private const val BUILTIN_IMPORT_ALL = "一键导入全部" // i18n: keep
+private const val BUILTIN_ADD = "添加" // i18n: keep
+private const val BUILTIN_SWITCH = "切换" // i18n: keep
+private const val BUILTIN_IN_USE = "使用中" // i18n: keep
+private const val BUILTIN_PROBE_ALL = "全部测活" // i18n: keep
+private const val BUILTIN_PROBING = "测活中…" // i18n: keep
+private const val BUILTIN_PROBE_OK = "✅"
+private const val BUILTIN_PROBE_FAIL = "❌"
+private const val BUILTIN_PROBE_USABLE = "可用" // i18n: keep
+private const val BUILTIN_PROBE_FAILED = "失败" // i18n: keep
+private const val BUILTIN_GUARD_TAG = "加固·跳蛛" // i18n: keep
+private const val BUILTIN_GUARD_HINT = "该配置的爬虫 jar 为加固版，已跳过（详见 README）" // i18n: keep
+
+private fun builtinKindLabel(kind: String): String = when (kind) {
+    "json", "json_comments" -> "JSON"
+    "image" -> "图片" // i18n: keep
+    "multi" -> "多仓" // i18n: keep
+    else -> kind.ifEmpty { "源" } // i18n: keep
+}
+
+private fun builtinUnit(kind: String): String = if (kind == "multi") "仓" else "站" // i18n: keep
+
+private fun builtinCountText(item: BuiltinSourceUi?): String {
+    val usable = item?.usableSites
+    val sites = item?.sites ?: 0
+    val unit = builtinUnit(item?.kind.orEmpty())
+    return when {
+        usable == null -> if (sites > 0) "$sites $unit" else ""
+        sites > 0 && usable != sites -> "可用 $usable/$sites $unit" // i18n: keep
+        else -> "可用 $usable $unit" // i18n: keep
+    }
+}
+
+private data class BuiltinProbeStatus(val text: String, val ok: Boolean?)
+
+private fun probeSummary(ok: Boolean, sites: Int, latencyMs: Long?, kind: String, note: String): String {
+    if (!ok) return "$BUILTIN_PROBE_FAIL ${note.ifEmpty { BUILTIN_PROBE_FAILED }.removePrefix("HTTP ")}"
+    val parts = ArrayList<String>(3)
+    parts.add(BUILTIN_PROBE_OK)
+    if (sites > 0) parts.add("$sites ${builtinUnit(kind)}") else parts.add(BUILTIN_PROBE_USABLE)
+    if (latencyMs != null && latencyMs > 0) parts.add("${latencyMs}ms")
+    return parts.joinToString(" · ")
+}
+
+private fun builtinProbeStatus(
+    item: BuiltinSourceUi,
+    probe: ProbeResultUi?,
+    probing: Boolean,
+): BuiltinProbeStatus = when {
+    probing -> BuiltinProbeStatus(BUILTIN_PROBING, null)
+    probe != null -> BuiltinProbeStatus(
+        probeSummary(probe.ok, probe.sites, probe.latencyMs, probe.kind, probe.note),
+        probe.ok,
+    )
+    item.status.isNotEmpty() -> {
+        val ok = item.status == "ok"
+        val note = item.note.ifEmpty { item.httpCode?.let { "HTTP $it" }.orEmpty() }
+        BuiltinProbeStatus(
+            probeSummary(ok, item.sites, item.latencyMs, item.kind, note),
+            ok,
+        )
+    }
+    else -> BuiltinProbeStatus("", null)
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VodSourceList(
+    state: ConfigManageUiState,
+    actions: ConfigManageUiActions,
+    focusManager: FocusManager,
+) {
+    val merged = state.mergedSources
+    val mergedKeys = remember(merged) { merged.uniqueLazyKeys { it.url } }
+    val probingCount = state.probing.size
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 12.dp, top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "$BUILTIN_SECTION_TITLE ${merged.size}",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = actions.probeAll, enabled = probingCount == 0) {
+                Text(
+                    text = if (probingCount == 0) BUILTIN_PROBE_ALL else BUILTIN_PROBING,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            TextButton(onClick = actions.importAllBuiltin) {
+                Text(text = BUILTIN_IMPORT_ALL, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        LazyColumn(
+            state = rememberLazyListState(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clearFocusOnDrag(focusManager),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = 8.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(merged, key = { index, _ -> mergedKeys.getOrElse(index) { "__idx_$index" } }) { _, entry ->
+                MergedSourceCard(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = motionEffectsSpec(),
+                        placementSpec = motionSpatialSpec(),
+                        fadeOutSpec = motionEffectsSpec(),
+                    ),
+                    entry = entry,
+                    probing = entry.url in state.probing,
+                    probe = state.probeResults[entry.url],
+                    manageMode = state.manageMode,
+                    selected = entry.raw in state.selected,
+                    onClick = {
+                        if (state.manageMode && entry.raw.isNotEmpty()) {
+                            actions.toggleSelected(entry.raw)
+                        }
+                    },
+                    onLongClick = {
+                        if (entry.raw.isNotEmpty()) actions.longPressSelect(entry.raw)
+                    },
+                    onSwitch = {
+                        actions.requestSwitch(SubscribeSource(entry.name, entry.url), true)
+                    },
+                    onAdd = {
+                        entry.builtin?.let(actions.addBuiltin)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MergedSourceCard(
+    entry: MergedSourceUi,
+    probing: Boolean,
+    probe: ProbeResultUi?,
+    manageMode: Boolean,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onSwitch: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    val builtin = entry.builtin
+    var expanded by remember(entry.url) { mutableStateOf(false) }
+    val status = if (builtin != null) builtinProbeStatus(builtin, probe, probing) else BuiltinProbeStatus("", null)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(
+                onClick = {
+                    if (manageMode && entry.raw.isNotEmpty()) onClick() else expanded = !expanded
+                },
+                onLongClick = onLongClick,
+            ),
+        shape = shape,
+        color = MaterialTheme.colorScheme.cardContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = entry.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    if (builtin?.spiderGuard == true) {
+                        BuiltinGuardTag()
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    if (builtin != null) {
+                        BuiltinKindTag(builtin.kind)
+                    }
+                    if (entry.disabled) {
+                        Spacer(Modifier.width(6.dp))
+                        DisabledSourceTag()
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val countText = builtinCountText(builtin)
+                    Text(
+                        text = if (countText.isEmpty()) entry.url else countText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (status.text.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = status.text,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (status.ok) {
+                                true -> MaterialTheme.colorScheme.primary
+                                false -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (expanded) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = entry.url,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (entry.note.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = entry.note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (builtin?.spiderGuard == true) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = BUILTIN_GUARD_HINT,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            MergedSourceControl(
+                entry = entry,
+                manageMode = manageMode,
+                selected = selected,
+                onSelectToggle = onClick,
+                onSwitch = onSwitch,
+                onAdd = onAdd,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MergedSourceControl(
+    entry: MergedSourceUi,
+    manageMode: Boolean,
+    selected: Boolean,
+    onSelectToggle: () -> Unit,
+    onSwitch: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    if (manageMode && entry.subscribed) {
+        Checkbox(checked = selected, onCheckedChange = { onSelectToggle() })
+        return
+    }
+    when {
+        entry.active -> Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Text(
+                text = BUILTIN_IN_USE,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+        entry.subscribed -> TextButton(onClick = onSwitch) {
+            Text(text = BUILTIN_SWITCH, style = MaterialTheme.typography.labelLarge)
+        }
+        else -> TextButton(onClick = onAdd) {
+            Text(text = BUILTIN_ADD)
+        }
+    }
+}
+
+@Composable
+private fun BuiltinGuardTag() {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    ) {
+        Text(
+            text = BUILTIN_GUARD_TAG,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun BuiltinKindTag(kind: String) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Text(
+            text = builtinKindLabel(kind),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
 }

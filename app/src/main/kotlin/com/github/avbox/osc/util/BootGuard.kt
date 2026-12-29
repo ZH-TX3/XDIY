@@ -60,6 +60,51 @@ object BootGuard {
         }
     }
 
+    // 爬虫 jar 的防移植逻辑会直接 System.exit(0)（logcat: "System.exit called, status: 0"），
+    // 进程自杀的 exit reason 是 REASON_EXIT_SELF，Java 层 catch 不到，Android 也不让装 SecurityManager。
+    // 所以只能靠下一次启动时从 exit-info 认出它，停用该源 + 自动换到可用源。
+    @JvmStatic
+    fun isAbnormalExitReason(reason: Int): Boolean {
+        return when (reason) {
+            ApplicationExitInfo.REASON_EXIT_SELF,
+            ApplicationExitInfo.REASON_SIGNALED,
+            ApplicationExitInfo.REASON_CRASH,
+            ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ApplicationExitInfo.REASON_ANR -> true
+            else -> false
+        }
+    }
+
+    @JvmStatic
+    fun pickFallbackUrl(disabledUrl: String?, history: List<String>, subscribes: List<String>, disabled: List<String>): String {
+        val bad = (disabledUrl ?: "").trim { it <= ' ' }
+        for (raw in history) {
+            val url = (raw ?: "").trim { it <= ' ' }
+            if (isUsableFallback(url, bad, disabled)) return url
+        }
+        for (line in subscribes) {
+            val url = HistoryHelper.apiLineUrl(line)
+            if (isUsableFallback(url, bad, disabled)) return url
+        }
+        return ""
+    }
+
+    private fun isUsableFallback(url: String, bad: String, disabled: List<String>): Boolean {
+        if (url.isEmpty() || url == bad) return false
+        return !disabled.contains(url)
+    }
+
+    @JvmStatic
+    fun pickFallbackSource(disabledUrl: String?): String {
+        try {
+            val subscribes: List<String> = KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>())
+            val history: List<String> = KV.get(KVKeys.API_HISTORY, ArrayList<String>())
+            return pickFallbackUrl(disabledUrl, history, subscribes, disabledSources())
+        } catch (th: Throwable) {
+            return ""
+        }
+    }
+
     private fun writeCrashMarker() {
         try {
             val file = crashMarkerFile()
@@ -252,7 +297,7 @@ object BootGuard {
         for (exit in exits) {
             if (exit == null) continue
             if (!withinLoadWindow(exit.timestamp, lastAttempt)) continue
-            if (exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) return true
+            if (isAbnormalExitReason(exit.reason)) return true
         }
         return false
     }
@@ -300,12 +345,38 @@ object BootGuard {
         if (recorded) {
             rememberDisabled(source, jar)
             KV.put(KVKeys.BOOT_SAFE_DISABLED, source)
+            applyBootFallback(source)
         } else {
             AppLog.i("echo-boot-guard: no source recorded, jar stays enabled")
         }
         KV.put(KVKeys.BOOT_VOD_SOURCE, "")
         KV.put(KVKeys.BOOT_LIVE_SOURCE, "")
         return recorded
+    }
+
+    private fun applyBootFallback(disabledSource: String) {
+        try {
+            val next = pickFallbackSource(disabledSource)
+            if (next.isEmpty()) {
+                AppLog.i("echo-boot-guard: no fallback source")
+                return
+            }
+            val vod = KV.get(KVKeys.API_URL, "")
+            if (vod == disabledSource) {
+                KV.put(KVKeys.API_URL, next)
+                HistoryHelper.setApiHistory(next)
+                HistoryHelper.clearApiLineList()
+            }
+            val live = KV.get(KVKeys.LIVE_API_URL, "")
+            if (live == disabledSource) {
+                KV.put(KVKeys.LIVE_API_URL, next)
+                HistoryHelper.setLiveApiHistory(next)
+                HistoryHelper.clearLiveApiLineList()
+            }
+            AppLog.i("echo-boot-guard: fallback source=" + next)
+        } catch (th: Throwable) {
+            AppLog.i("echo-boot-guard: fallback failed " + th.message)
+        }
     }
 
     @JvmStatic
@@ -470,3 +541,4 @@ object BootGuard {
         return next
     }
 }
+

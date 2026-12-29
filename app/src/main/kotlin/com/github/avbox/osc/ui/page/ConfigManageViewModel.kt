@@ -8,8 +8,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.github.avbox.osc.R
 import com.github.avbox.osc.boot.AppBootstrap
 import com.github.avbox.osc.api.ApiConfig
+import com.github.avbox.osc.api.BuiltinSource
+import com.github.avbox.osc.api.BuiltinSources
 import com.github.avbox.osc.api.ConfigRepository
 import com.github.avbox.osc.io.removeLocalCopy
+import com.github.avbox.osc.sourcedata.ProbeResult
+import com.github.avbox.osc.sourcedata.SourceProbe
 import com.github.avbox.osc.util.ApiLineSignal
 import com.github.avbox.osc.util.BootGuard
 import com.github.avbox.osc.util.AppContextHolder
@@ -29,6 +33,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 internal fun vodSubscribes(): List<SubscribeSource> =
     KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>()).map { parseSubscribe(it) }
@@ -41,6 +48,12 @@ class ConfigManageViewModel(
     val isLiveApiLineMode: Boolean get() = ApiConfig.get().isLiveApiLineMode()
 
     val vodItems = _vodItems.asStateFlow()
+    private val _builtinSources = MutableStateFlow(emptyList<BuiltinSourceUi>())
+    val builtinSources = _builtinSources.asStateFlow()
+    private val _probeResults = MutableStateFlow(emptyMap<String, ProbeResultUi>())
+    val probeResults = _probeResults.asStateFlow()
+    private val _probing = MutableStateFlow(emptySet<String>())
+    val probing = _probing.asStateFlow()
     private val _liveItems = MutableStateFlow(loadSubscribes(SubscribeMode.Live))
     val liveItems = _liveItems.asStateFlow()
     private val _activeUrl = MutableStateFlow(KV.get(KVKeys.API_URL, ""))
@@ -80,6 +93,27 @@ class ConfigManageViewModel(
         viewModelScope.launch {
             AppBootstrap.state.collect { boot ->
                 if (boot is AppBootstrap.Boot.Ready) refreshActiveSnapshot()
+            }
+        }
+        viewModelScope.launch {
+            val context = AppContextHolder.context()
+            val sources = withContext(Dispatchers.IO) {
+                if (context == null) emptyList() else BuiltinSources.load(context)
+            }
+            _builtinSources.value = sources.map {
+                BuiltinSourceUi(
+                    name = it.name,
+                    url = it.url,
+                    kind = it.kind,
+                    sites = it.sites,
+                    status = it.status.orEmpty(),
+                    httpCode = it.httpCode,
+                    latencyMs = it.latencyMs,
+                    note = it.note.orEmpty(),
+                    spiderGuard = it.spiderGuard,
+                    directSites = it.directSites,
+                    usableSites = it.usableSites,
+                )
             }
         }
     }
@@ -365,6 +399,99 @@ class ConfigManageViewModel(
         return existed
     }
 
+    fun addBuiltin(item: BuiltinSourceUi) {
+        val added = appendBuiltinToVod(listOf(item))
+        _toastEvent.value = if (added > 0) {
+            "已添加推荐源「${item.name}」" // i18n: keep
+        } else {
+            "「${item.name}」已在订阅列表中" // i18n: keep
+        }
+    }
+
+    fun importAllBuiltin() {
+        val sources = _builtinSources.value
+        if (sources.isEmpty()) {
+            _toastEvent.value = "推荐源尚未加载" // i18n: keep
+            return
+        }
+        val added = appendBuiltinToVod(sources)
+        _toastEvent.value = if (added > 0) {
+            "已导入 $added 个推荐源" // i18n: keep
+        } else {
+            "推荐源已全部在订阅列表中" // i18n: keep
+        }
+    }
+
+    fun probeOne(url: String) {
+        if (url.isBlank() || url in _probing.value) return
+        viewModelScope.launch { runProbe(url, null) }
+    }
+
+    fun probeAll() {
+        val urls = probeTargets()
+        if (urls.isEmpty()) return
+        val gate = Semaphore(MAX_PROBE_CONCURRENCY)
+        urls.forEach { url ->
+            viewModelScope.launch { runProbe(url, gate) }
+        }
+    }
+
+    private fun probeTargets(): List<String> {
+        val urls = LinkedHashSet<String>()
+        _builtinSources.value.forEach { urls.add(it.url) }
+        (_vodItems.value + _liveItems.value).forEach { urls.add(parseSubscribe(it).url) }
+        urls.remove("")
+        return urls.toList()
+    }
+
+    private suspend fun runProbe(url: String, gate: Semaphore?) {
+        if (!beginProbe(url)) return
+        try {
+            val result = if (gate == null) {
+                SourceProbe.probe(url)
+            } else {
+                gate.withPermit { SourceProbe.probe(url) }
+            }
+            _probeResults.value = _probeResults.value + (url to result.toProbeUi())
+        } finally {
+            _probing.value = _probing.value - url
+        }
+    }
+
+    private fun beginProbe(url: String): Boolean {
+        if (url in _probing.value) return false
+        _probing.value = _probing.value + url
+        return true
+    }
+
+    private fun ProbeResult.toProbeUi(): ProbeResultUi = ProbeResultUi(
+        ok = ok,
+        httpCode = httpCode,
+        latencyMs = latencyMs,
+        kind = kind,
+        sites = sites,
+        note = note,
+    )
+
+    private fun appendBuiltinToVod(sources: List<BuiltinSourceUi>): Int {
+        val list = ArrayList(loadSubscribes(SubscribeMode.Vod))
+        val existing = list.mapTo(HashSet()) { parseSubscribe(it).url }
+        var added = 0
+        sources.forEach { source ->
+            if (source.url.isEmpty() || !existing.add(source.url)) return@forEach
+            list.add(subscribeValue(source.name, source.url))
+            added++
+        }
+        if (added > 0) {
+            KV.put(KVKeys.SUBSCRIBE_LIST, list)
+            _vodItems.value = list
+        }
+        return added
+    }
+
+    private fun subscribeValue(name: String, url: String): String =
+        (name.ifEmpty { url }) + SUBSCRIBE_SPLIT + url
+
     fun commitEdit(vod: Boolean, target: SubscribeSource, name: String, url: String) {
         if (url.isEmpty()) return
         val mode = if (vod) SubscribeMode.Vod else SubscribeMode.Live
@@ -423,6 +550,8 @@ class ConfigManageViewModel(
     }
 
     companion object {
+        private const val MAX_PROBE_CONCURRENCY = 6
+
         fun defaultFactory(): ViewModelProvider.Factory = viewModelFactory {
             initializer { ConfigManageViewModel { TmdbApi.DefaultTmdbClient() } }
         }

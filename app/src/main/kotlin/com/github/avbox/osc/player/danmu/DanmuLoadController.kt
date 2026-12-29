@@ -70,7 +70,10 @@ class DanmuLoadController(private val controller: PlayerControlApi?) {
                 .distinctUntilChanged()
                 .drop(1)
                 .filter { it }
-                .collect { applySettings(false) }
+                .collect {
+                    temporarilyClosed = false
+                    applySettings(false)
+                }
         }
     }
 

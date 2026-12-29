@@ -228,6 +228,8 @@
     <string name="follow_save_settings">Save settings</string>
     <string name="common_collect">Favorites</string>
     <string name="config_load_failed">Failed to load config</string>
+    <string name="toast_source_load_failed_switched">Current source failed to load, switched to %1$s</string>
+    <string name="boot_error_switch_source">Switch source</string>
     <string name="toast_source_auto_disabled">This source cannot be used and would crash the app, so it was disabled (you can re-enable it in Config Management)</string>
     <string name="toast_press_again_to_exit">Press Back again to exit</string>
 

@@ -23,6 +23,7 @@ import org.json.JSONObject
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.ZipFile
 import java.io.InputStream
 import java.lang.reflect.Method
 import java.util.HashMap
@@ -70,6 +71,7 @@ class JarLoader {
 
     fun clear() {
         clearGeneration.incrementAndGet()
+        guardSkipped = false
         val stale = ArrayList(spiders.values)
         loaders.clear()
         proxyMethods.clear()
@@ -85,10 +87,21 @@ class JarLoader {
         }
     }
 
+    @Volatile
+    var guardSkipped: Boolean = false
+        private set
+
     private fun load(key: String, file: File): Boolean {
         if (Thread.interrupted()) return false
         if (!exists(file)) return false
         if (loaders.containsKey(key)) return true
+        // 所有 key（主 jar / per-site jar / live jar）一律过 guard 检测，加载前拦截，
+        // 避免 Init.init() 里 guard 包名校验失败 Process.sendSignal(SIG 9) 直接杀进程。
+        if (isGuardJar(file)) {
+            guardSkipped = true
+            AppLog.i("echo--jar-guard-skip: " + file.absolutePath)
+            return false
+        }
         if (BootGuard.isJarDisabled(file.absolutePath)) {
             AppLog.i("echo-boot-guard: blocked jar key=" + key + " file=" + file.absolutePath)
             return false
@@ -113,6 +126,28 @@ class JarLoader {
             AppLog.i("echo--jar-load error key=" + key + ", msg=" + e.javaClass.simpleName + ":" + e.message)
             AppLog.e("JarLoader", e)
             return false
+        }
+    }
+
+    // 加固（Guard）爬虫 jar：内含 *.guard 加密载荷 + native loader，Init.init() 会校验宿主包名，
+    // 包名不在白名单时直接 Process.killProcess(SIG 9)。我们还没做绕过，先识别并跳过，避免整个 app 被杀。
+    private fun isGuardJar(file: File): Boolean {
+        return try {
+            ZipFile(file).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (entry.name.endsWith(".guard")) return true
+                    if (entry.name == "classes.dex") {
+                        val text = String(zip.getInputStream(entry).readBytes(), Charsets.ISO_8859_1)
+                        if (text.contains("BaseSpiderGuard") || text.contains("Lcom/github/catvod/spider/DexNative;") || text.contains("LoadNiMa")) return true
+                    }
+                }
+                false
+            }
+        } catch (th: Throwable) {
+            AppLog.e("JarLoader", th)
+            false
         }
     }
 
@@ -198,6 +233,13 @@ class JarLoader {
             AppLog.e("JarLoader", e)
             return null
         }
+    }
+
+    // 播放保护辅助：该 jar URL 对应的 loader 是否已装载（含主 jar）。
+    // 已装载说明是「已知源」，播放中用户主动切回它必须放行；未装载才是「新 jar」，播放中挂起。
+    fun hasJarLoaded(jarUrl: String?): Boolean {
+        if (jarUrl.isNullOrEmpty()) return true
+        return loaders.containsKey(jarKey(jarUrl))
     }
 
     fun getSpider(key: String?, api: String?, ext: String?, jar: String?): Spider {
