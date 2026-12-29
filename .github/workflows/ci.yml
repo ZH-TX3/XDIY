@@ -93,8 +93,8 @@ jobs:
       - name: Read version
         id: ver
         run: |
-          code=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
-          name=$(grep -oP '^avboxVersion=\K.*' gradle.properties)
+          code=$(grep -m1 -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
+          name=$(grep -m1 -oP '^avboxVersion=\K.*' gradle.properties)
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
@@ -153,8 +153,8 @@ jobs:
       - name: Read version
         id: ver
         run: |
-          code=$(grep -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
-          name=$(grep -oP '^avboxVersion=\K.*' gradle.properties)
+          code=$(grep -m1 -oP 'versionCode\s*=\s*\K\d+' app/build.gradle.kts)
+          name=$(grep -m1 -oP '^avboxVersion=\K.*' gradle.properties)
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "apk=XDIY-${name}-vc${code}.apk" >> "$GITHUB_OUTPUT"

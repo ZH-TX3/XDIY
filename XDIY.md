@@ -81,15 +81,41 @@ I Process : Sending signal. PID: 17178 SIG: 9
 2. 改 applicationId 到白名单包名（会跟官方包冲突）
 3. 在独立进程 / 独立包名里跑 guard spider（未验证）
 
+## CI/CD（GitHub Actions）
+
+仓库：`https://github.com/ZH-TX3/XDIY`（public，AGPL-3.0）。上游 AVBox 挂在 `upstream` remote。
+
+workflow：`.github/workflows/ci.yml`，三个 job：
+
+| job | 触发 | 内容 |
+|---|---|---|
+| test | push/PR/dispatch | 定向单测（ConfigContentDecoder/SourceProbe/DanmuSettingsStore/BootGuard） |
+| build-debug | test 绿后 | assembleDebug → artifact `XDIY-debug-<vc>`（保留 30 天） |
+| release | **仅 `v*` tag** | R8 assembleRelease（diy.jks 签名，Secrets）→ GitHub Release 挂 `XDIY-<ver>-vc<N>.apk` |
+
+发版流程（三步）：
+```
+uv run tools/bump_version.py        # versionCode/Name +1
+git add -A && git commit && git push
+git tag -a v1.4.X-diy -m "..." && git push origin v1.4.X-diy
+```
+
+注意：
+- `gradle.properties`（公开）不含签名；本地构建要签名时把 `gradle.properties.local` 的 RELEASE_* 四项临时合并进去，或加 `-PRELEASE_*` 参数。CI 用 Secrets：`SIGNING_KEY_BASE64` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`
+- workflow 有 `concurrency: cancel-in-progress`——同分支连续 push 会掐掉前一个 run，别只盯第一个 run
+- `gradlew` 必须保留可执行位（git update-index --chmod=+x），否则 CI 126
+- shallow clone 推大仓会报 `did not receive expected object`——先 `git fetch --unshallow upstream`
+
 ## 待办
 - [x] 落地页 HTML 解析接入 ConfigLoader（摸鱼儿/肥猫/王二小/菜妮丝 等 HTML 源）
 - [x] 镜像回退：github raw 不通自动走 `gh-proxy.org` / `gh-proxy.com`
 - [x] 源加载失败自动切换下一个可用源（最多 3 条，会话级去重）
 - [x] 加固 jar 跳过 + 明确提示
 - [x] 弹幕开关（播放器设置面板）+ 默认关闭
-- [ ] 加密源：`;pk;` ECB 的 hex 密文路径还没有真源样本验证；纯 base64 / `**` 标记的合成用例已有，真源待补
+- [x] 加密源：`;pk;` 算法与 10 家实现比对一致（真源密文全 404 无法实测，合成样本端到端通过）；纯 base64 / `**` 标记 / 递归解包均有用例
+- [x] release 构建（R8）：CI release job 自动跑（tag 触发），diy.jks 签名
 - [ ] guard jar 的 native 包名校验（白名单逆向 / 伪包名实验）
 - [ ] 冷启动直接进 ConfigManageActivity 时，订阅列表可能读到空（AppBootstrap seed 在 IO 协程）
 - [ ] `ConfigParser.configUrl` 的既有坑：`file://` 全局替换、`;pk;` 不判位置/不限 limit、`#` 被吞进 key、大小写敏感、`clan://host` 越界
-- [ ] release 构建（R8）冒烟
+- [x] release 构建（R8）：CI release job 自动跑（tag 触发），diy.jks 签名
 - [ ] Robolectric 全量单测：需先预下载 `android-all-instrumented`（SDK 34）到 `~/.m2`，否则卡死
