@@ -204,6 +204,10 @@ object BootGuard {
             recordCurrentSource()
             val now = System.currentTimeMillis()
             KV.put(KVKeys.BOOT_LOAD_START_ELAPSED, SystemClock.elapsedRealtime())
+            // 看门狗归因锚点：记录「最后一个发起装载的 jar」。与 BOOT_LOADING_JAR 不同，
+            // 稳定运行复位不清掉——播放中途被 use-time guard 杀死时，装载可能已过去几分钟，
+            // 归因只能靠这个持久锚点 + exit-info 时间窗。
+            KV.put(KVKeys.BOOT_LAST_LOADED_JAR, jarUrl)
             val previous = KV.get(KVKeys.BOOT_LOADING_JAR, "")
             val lastAttemptAt = KV.get(KVKeys.BOOT_LAST_ATTEMPT_AT, 0L)
             val stale = lastAttemptAt > 0 && now - lastAttemptAt > ATTEMPT_WINDOW_MS
@@ -215,6 +219,55 @@ object BootGuard {
         }
     }
 
+    // 播放心跳：播放内核每 5 秒采样进度时调用（PlaybackProgressSampler.sample）。
+    // 每次都写 mmkv——进程被 SIGKILL 后时间戳留在盘上，下次启动与 ApplicationExitInfo
+    // 的死亡时间比对：死亡时刻若落在心跳活跃窗口内 → 「播放中被杀」实锤。
+    // 注意只有「真正在播」才跳（PLAYING 态才写进度），暂停/后台音频不跳——
+    // 后台音频不算「正在消费内容」，误判会把切后台的锅栽给 jar。
+    @JvmStatic
+    fun onPlaybackHeartbeat() {
+        try {
+            KV.put(KVKeys.BOOT_PLAYING_TICK_AT, System.currentTimeMillis())
+        } catch (ignored: Throwable) {
+        }
+    }
+
+    private const val HEARTBEAT_ACTIVE_WINDOW_MS = 15_000L
+
+    // 播放中被杀判定（guard SIGKILL / System.exit 场景）：
+    // 证据链 = ApplicationExitInfo 里的异常退出记录（REASON_EXIT_SELF / SIGNALED /
+    // CRASH / CRASH_NATIVE / ANR）+ 最后播放心跳距死亡时间戳 < 15 秒（心跳 5 秒一跳，
+    // 15 秒容下两次丢失 + 时钟偏差）。
+    // SIGKILL 不留任何 Java 层痕迹，这套持久化证据是唯一的归因手段。
+    // 心跳在播放停止/暂停后不再更新，死亡时间若超出心跳窗口即判为「非播放期死亡」，不误杀。
+    private fun killedDuringPlayback(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+            val context = AppContextHolder.context() ?: return false
+            val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            val exits = try {
+                manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+            } catch (e: Throwable) {
+                return false
+            }
+            if (exits == null || exits.isEmpty()) return false
+            val tickAt = KV.get(KVKeys.BOOT_PLAYING_TICK_AT, 0L)
+            if (tickAt <= 0) return false
+            for (exit in exits) {
+                if (exit == null) continue
+                // 只认「最近一次」异常退出（列表按时间倒序）：归因必须针对本次进程的死亡
+                if (!isAbnormalExitReason(exit.reason)) continue
+                // 死亡时刻落在最后一次播放心跳的活跃窗口内 → 播放中被杀；
+                // 时间戳偏早 15 秒内也认（exit.timestamp 精度粗，且采样间隔 5 秒）
+                val delta = exit.timestamp - tickAt
+                return delta >= -HEARTBEAT_ACTIVE_WINDOW_MS && delta <= HEARTBEAT_ACTIVE_WINDOW_MS * 2
+            }
+            false
+        } catch (ignored: Throwable) {
+            false
+        }
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val stableReset = Runnable {
@@ -222,6 +275,9 @@ object BootGuard {
             KV.put(KVKeys.BOOT_LOADING_JAR, "")
             KV.put(KVKeys.BOOT_LOADING_COUNT, 0L)
             KV.put(KVKeys.BOOT_LOADING_SCOPE, "")
+            // 稳定运行满 10 分钟：清掉播放心跳。 BOOT_LAST_LOADED_JAR 保留——
+            // 播放中被杀的归因窗口长于稳定运行间隔，锚点不能清。
+            KV.put(KVKeys.BOOT_PLAYING_TICK_AT, 0L)
         } catch (ignored: Throwable) {
         }
     }
@@ -255,27 +311,40 @@ object BootGuard {
     @JvmStatic
     fun disableBootLoopingSource(): String {
         try {
+            // 播放死亡检查放在 BOOT_LOADING_JAR 早退之前：
+            // 稳定运行复位会把 BOOT_LOADING_JAR 清空，但播放中被杀可能发生在清空之后
+            // （看视频超过 10 分钟），归因只能靠 BOOT_LAST_LOADED_JAR 锚点 + 心跳证据。
+            val playbackKill = killedDuringPlayback()
             val loading = KV.get(KVKeys.BOOT_LOADING_JAR, "")
-            if (isEmpty(loading)) {
+            if (isEmpty(loading) && !playbackKill) {
                 KV.put(KVKeys.BOOT_LOADING_COUNT, 0L)
                 return ""
             }
-            val jar = loading ?: return ""
+            val jar = if (isEmpty(loading)) KV.get(KVKeys.BOOT_LAST_LOADED_JAR, "") ?: "" else loading
+            if (isEmpty(jar)) return ""
             val crashElapsed = takeCrashMarkerElapsed()
             val count = KV.get(KVKeys.BOOT_LOADING_COUNT, 0L)
             val loadStartElapsed = KV.get(KVKeys.BOOT_LOAD_START_ELAPSED, 0L)
             val startupCrash = crashedDuringStartup(crashElapsed, loadStartElapsed)
             val nativeCrash = crashElapsed <= 0 && exitedWithCrashSinceJarLoad()
-            val looping = startupCrash || nativeCrash || (crashElapsed > 0 && count >= MAX_LOAD_ATTEMPTS)
+            // 播放中被杀优先判定：不等 MAX_LOAD_ATTEMPTS 循环计数，播放期死一次即拉黑。
+            // 归因 jar 用 BOOT_LAST_LOADED_JAR（锚点），它可能是几天前装载的，
+            // 与 BOOT_LOADING_JAR（本次启动的循环计数对象）职责不同。
+            val looping = playbackKill || startupCrash || nativeCrash || (crashElapsed > 0 && count >= MAX_LOAD_ATTEMPTS)
             if (!looping) return ""
+            val blameJar = if (playbackKill) KV.get(KVKeys.BOOT_LAST_LOADED_JAR, jar) ?: jar else jar
             AppLog.i("echo-boot-guard: disable looping jar attempt=" + count
-                    + " startupCrash=" + startupCrash + " nativeCrash=" + nativeCrash + " jar=" + jar)
-            val disabled = disableRecordedSource(jar)
+                    + " startupCrash=" + startupCrash + " nativeCrash=" + nativeCrash
+                    + " playbackKill=" + playbackKill + " jar=" + blameJar)
+            val disabled = disableRecordedSource(blameJar)
             KV.put(KVKeys.BOOT_LOADING_JAR, "")
             KV.put(KVKeys.BOOT_LOADING_COUNT, 0L)
             KV.put(KVKeys.BOOT_LOAD_START_ELAPSED, 0L)
             KV.put(KVKeys.BOOT_LOADING_SCOPE, "")
-            return if (disabled) jar else ""
+            KV.put(KVKeys.BOOT_PLAYING_TICK_AT, 0L)
+            // 归因完成，清掉锚点，避免同一路径 jar 被后续启动反复拉黑
+            KV.put(KVKeys.BOOT_LAST_LOADED_JAR, "")
+            return if (disabled) blameJar else ""
         } catch (e: Throwable) {
             AppLog.i("echo-boot-guard failed: " + e.message)
             return ""

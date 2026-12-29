@@ -13,6 +13,12 @@ object KVKeys {
     const val BOOT_LOADING_COUNT = "boot_loading_count"
     const val BOOT_LOAD_START_ELAPSED = "boot_load_start_elapsed"
     const val BOOT_LAST_ATTEMPT_AT = "boot_last_attempt_at"
+    // 播放保护看门狗：最后一次播放心跳的墙钟时间（mmkv 落盘，SIGKILL 后仍可读），
+    // 与 ApplicationExitInfo 的时间窗比对，判定「死亡发生在播放期间」
+    const val BOOT_PLAYING_TICK_AT = "boot_playing_tick_at"
+    // 播放保护看门狗：最后一个发起装载的 jar 路径。与 BOOT_LOADING_JAR 不同，
+    // 稳定运行复位不清掉它——播放中被杀的归因不依赖「装载后立刻死」，可以晚几分钟
+    const val BOOT_LAST_LOADED_JAR = "boot_last_loaded_jar"
     const val BOOT_VOD_SOURCE = "boot_vod_source"
     const val BOOT_LIVE_SOURCE = "boot_live_source"
     const val BOOT_SAFE_DISABLED = "boot_safe_disabled"

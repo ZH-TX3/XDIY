@@ -50,6 +50,12 @@ class JarLoader {
 
     private val clearGeneration: AtomicLong = AtomicLong(0)
 
+    // invokeInit 超时黑名单所需：记录当前正在装载的 jar 路径（load 内赋值，invokeInit 读取）
+    @Volatile
+    private var lastLoadingPath: String = ""
+
+    private val badInitJars: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     fun load(cache: String): Boolean {
         val success = load(MAIN_KEY, File(cache))
         if (success) recent = MAIN_KEY
@@ -81,6 +87,9 @@ class JarLoader {
         siteJarKeys.clear()
         aliases.clear()
         liveJars.clear()
+        // 换源是用户主动动作：init 黑名单跟着 loader 一起清，给坏 jar 重新装载的机会
+        // （本次会话内播放保护仍会拦住「播放中装新 jar」，所以清掉不会重开杀进程窗口）
+        badInitJars.clear()
         recent = MAIN_KEY
         for (spider in stale) {
             SpiderReaper.retire(spider)
@@ -95,6 +104,11 @@ class JarLoader {
         if (Thread.interrupted()) return false
         if (!exists(file)) return false
         if (loaders.containsKey(key)) return true
+        // init 超时黑名单：上次 invokeInit 卡死/抛错的 jar 直接拒绝，不再给机会拖死加载线程
+        if (badInitJars.contains(file.absolutePath)) {
+            AppLog.i("echo--jar-load skip bad-init jar=" + file.absolutePath)
+            return false
+        }
         // 所有 key（主 jar / per-site jar / live jar）一律过 guard 检测，加载前拦截，
         // 避免 Init.init() 里 guard 包名校验失败 Process.sendSignal(SIG 9) 直接杀进程。
         if (isGuardJar(file)) {
@@ -111,10 +125,17 @@ class JarLoader {
             BootGuard.onJarLoadStart(file.absolutePath, scope)
         }
         try {
+            lastLoadingPath = file.absolutePath
             file.setReadOnly()
             val cachePath = jarDir().absolutePath
             val loader = DexClassLoader(file.absolutePath, cachePath, cachePath, requireNotNull(AppContextHolder.context()) { "app context not ready" }.classLoader)
             invokeInit(loader)
+            // init 超时/抛错的 jar：invokeInit 已把它记入 badInitJars，此时 loader 半初始化
+            // （Proxy/Danmaku 未注册、spider 行为不可预期），本次装载按失败处理
+            if (badInitJars.contains(file.absolutePath)) {
+                AppLog.i("echo--jar-load fail bad-init key=" + key + ", file=" + file.absolutePath)
+                return false
+            }
             invokeProxy(key, loader)
             invokeDanmaku(key, loader)
             injectProxyPort(loader)
@@ -151,11 +172,38 @@ class JarLoader {
         }
     }
 
+    // InvokeInit 的超时保护：jar 的 Init.init() 若死循环/长时间阻塞（网络、恶意逻辑），
+    // 会占死调用线程（jarLoadExecutor 单线程 / WarmQueue item），拖死整个加载链。
+    // 放独立 worker 线程跑，join(5000) 等结果；超时把该 jar 路径记入 badInitJars，
+    // 后续 load 直接拒绝（坏 init 大概率还会再卡，别反复试）。
+    // 注意：ClassNotFoundException（jar 没有 Init 类，大多数正常 jar 如此）和
+    // invoke 阶段的普通异常保持原有容忍语义——只记日志，不拉黑、不失败。
     private fun invokeInit(loader: DexClassLoader) {
         try {
             val clz = loader.loadClass("com.github.catvod.spider.Init")
             val method = clz.getMethod("init", Context::class.java)
-            method.invoke(null, AppContextHolder.context())
+            // init 里可能卡死，worker 线程隔离执行；join 超时后 worker 成为孤儿线程，
+            // 由 JVM 自然回收（Thread.stop 已废弃且不安全），当前装载按失败处理
+            var initError: Throwable? = null
+            val worker = Thread {
+                try {
+                    method.invoke(null, AppContextHolder.context())
+                } catch (th: Throwable) {
+                    initError = th
+                }
+            }
+            worker.name = "jar-init-worker"
+            worker.isDaemon = true
+            worker.start()
+            worker.join(SPIDER_INIT_TIMEOUT_MS)
+            if (worker.isAlive) {
+                // 只有真卡死才拉黑：ClassNotFound 等普通异常走下面的容忍路径
+                AppLog.e("JarLoader", IllegalStateException("jar init timeout after " + SPIDER_INIT_TIMEOUT_MS + "ms"))
+                badInitJars.add(lastLoadingPath)
+                return
+            }
+            val error = initError
+            if (error != null) throw error
         } catch (e: Throwable) {
             AppLog.e("JarLoader", e)
         }
@@ -544,5 +592,8 @@ class JarLoader {
 
         private const val TAG: String = "JarLoader"
         private const val MAIN_KEY: String = "main"
+
+        // jar Init.init() 的最大等待时长：超时视为坏 jar（配置正常 init 毫秒级完成，5 秒足够宽裕）
+        private const val SPIDER_INIT_TIMEOUT_MS: Long = 5000L
     }
 }

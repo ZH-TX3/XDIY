@@ -7,6 +7,7 @@ import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.WatchProgressStore
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.BootGuard
 
 class PlaybackProgressSampler(private val host: Host) {
 
@@ -104,6 +105,9 @@ class PlaybackProgressSampler(private val host: Host) {
         val duration = view.duration
         val position = view.currentPosition
         if (duration <= 0 || position <= 0) return
+        // 看门狗播放心跳：真正在播才跳（shouldWrite 已过滤暂停/直播/内容切换）。
+        // 进程被 guard SIGKILL 后，mmkv 里这个时间戳就是「死亡发生在播放中」的唯一证据。
+        BootGuard.onPlaybackHeartbeat()
         WatchProgressStore.save(controller.progressOwner(), controller.progressKey(), position, duration)
         PlaybackProgress.onProgress(controller.vod(), position.toInt(), duration.toInt())
         AppLog.i("echo-progress sample: pos=" + position + " dur=" + duration + " key=" + controller.progressKey())

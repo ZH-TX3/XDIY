@@ -122,6 +122,8 @@ data class MergedSourceUi(
     val disabled: Boolean = false,
     /** 已订阅条目的原始订阅串（manageMode 选择/删除用）。 */
     val raw: String = "",
+    /** 资产/探测的备注（guard 提示、失败原因等），展开卡片时显示。 */
+    val note: String = "",
 )
 
 /**
@@ -140,15 +142,17 @@ fun mergeVodSources(
     vodItems.forEach { raw ->
         val item = parseSubscribe(raw)
         if (item.url.isEmpty() || !seen.add(item.url)) return@forEach
+        val builtinEntry = byUrl[item.url]
         subscribed.add(
             MergedSourceUi(
                 name = item.name,
                 url = item.url,
-                builtin = byUrl[item.url],
+                builtin = builtinEntry,
                 subscribed = true,
                 active = item.url == activeUrl || HistoryHelper.isApiLineSourceOf(item.url, activeUrl),
                 disabled = item.url in disabledUrls,
                 raw = raw,
+                note = builtinEntry?.note.orEmpty(),
             ),
         )
     }
@@ -161,6 +165,7 @@ fun mergeVodSources(
                 url = it.url,
                 builtin = it,
                 disabled = it.url in disabledUrls,
+                note = it.note,
             )
         }
         .toList()
