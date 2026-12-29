@@ -1011,20 +1011,25 @@ private fun MergedSourceControl(
         return
     }
     when {
-        entry.active -> Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Text(
-                text = BUILTIN_IN_USE,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            )
+        // 当前激活源：徽章 + 开关（开关可点=关掉这个源），最直观
+        entry.active -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = BUILTIN_IN_USE,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsSwitch(checked = true, onCheckedChange = { onSwitch() })
         }
-        entry.subscribed -> TextButton(onClick = onSwitch) {
-            Text(text = BUILTIN_SWITCH, style = MaterialTheme.typography.labelLarge)
-        }
+        // 已订阅非激活：开关（点=切换为当前源）
+        entry.subscribed -> SettingsSwitch(checked = false, onCheckedChange = { onSwitch() })
+        // 未订阅：添加按钮（加完原地变开关态）
         else -> TextButton(onClick = onAdd) {
             Text(text = BUILTIN_ADD)
         }

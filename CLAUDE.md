@@ -18,6 +18,9 @@ uv run tools/bump_version.py --build   # bump 完直接跑 assembleDebug
 ./gradlew :app:assembleDebug -PbuildPython="C:/Users/陈强/AppData/Roaming/uv/python/cpython-3.10-windows-x86_64-none/python.exe" --console=plain
 ```
 - 必须带上 `-PbuildPython`（`:pyramid` 模块 chaquopy 要 Python 3.10，用 uv 装的那个）。
+- **签名**：`gradle.properties` 不含签名（要公开）；本地构建必须让 gradle 读到签名，否则 APK 掉回 debug key、装机报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。两种方式：
+  - `gradle.properties.local`（已 gitignore）里有 RELEASE_* 四项，但 gradle **不会自动读它**——要么手动合并回 `gradle.properties` 再构建，要么每次加参数：
+    `-PRELEASE_STORE_FILE=D:/AI/apptest/signing/diy.jks -PRELEASE_STORE_PASSWORD=diy123456 -PRELEASE_KEY_ALIAS=diy -PRELEASE_KEY_PASSWORD=diy123456`
 - **gradle 同一时间只能跑一个**：另一个 gradle 进程在跑时会报 `Timeout waiting to lock Configuration Cache`，先确认没有别的构建在跑再起新的。
 - 产物：`app/build/outputs/apk/debug/AVBox_debug.apk`
 
