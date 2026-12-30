@@ -1,10 +1,20 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localSigningProps = Properties().apply {
+    val file = rootProject.file("gradle.properties.local")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingProp(name: String): String? =
+    (project.findProperty(name) as String?)?.takeIf { it.isNotBlank() }
+        ?: localSigningProps.getProperty(name)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.github.avbox.osc"
@@ -16,7 +26,7 @@ android {
         applicationId = "com.x.diy.tv"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 62
+        versionCode = 63
         versionName = providers.gradleProperty("avboxVersion").getOrElse("1.3.2")
         multiDexEnabled = true
         ndk {
@@ -44,14 +54,14 @@ android {
     }
 
     signingConfigs {
-        val storeFilePath = project.findProperty("RELEASE_STORE_FILE") as String? ?: ".key/app-release.jks"
+        val storeFilePath = signingProp("RELEASE_STORE_FILE") ?: ".key/app-release.jks"
         val storeFileResolved = rootProject.file(storeFilePath)
         if (storeFileResolved.exists()) {
             create("release") {
                 storeFile = storeFileResolved
-                storePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String
-                keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String
-                keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String
+                storePassword = signingProp("RELEASE_STORE_PASSWORD")
+                keyAlias = signingProp("RELEASE_KEY_ALIAS")
+                keyPassword = signingProp("RELEASE_KEY_PASSWORD")
             }
         }
     }
