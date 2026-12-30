@@ -44,3 +44,12 @@ uv run tools/bump_version.py --build   # bump 完直接跑 assembleDebug
 ## 已知限制（详见 XDIY.md）
 - 加固（Guard）spider jar 会被 `JarLoader.isGuardJar()` 跳过（不跳会被 guard 的 native 校验 SIGKILL）。
 - 弹幕默认关闭（`DanmuSettingsStore.open=false`），播放器「弹幕设置」面板顶部有开关。
+
+## 测试纪律（2026-12-29 事故后立）
+「换源必崩」事故（hasActiveMediaSession 匿名对象递归）溜进主干的原因：播放保护/guard/换源链路零测试。
+**规矩：动以下链路的改动，必须带对应单测才许提交：**
+- `PlaybackService` / `PlaybackPorts`（接线改动 → PlaybackPortsTest 同步）
+- `JarLoader` guard 检测（→ JarLoaderGuardTest）
+- `SpiderLoader` 播放保护/换源（→ SpiderLoaderProtectTest）
+- `AppBootstrap` 回退逻辑（→ AppBootstrapFallbackTest）
+写不动测试就说明改动没想清楚。CI 会跑全部定向单测（--tests 列表在 ci.yml）。
