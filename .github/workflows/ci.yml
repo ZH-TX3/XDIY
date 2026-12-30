@@ -111,8 +111,19 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build-debug
     environment: release
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify tag matches version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          name=$(grep -m1 -oP '^avboxVersion=\K.*' gradle.properties)
+          if [ "$tag" != "$name" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match avboxVersion=${name}"
+            exit 1
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
