@@ -5,6 +5,7 @@ import com.github.catvod.Proxy
 import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.api.BootGeneration
+import com.github.avbox.osc.api.BuiltinSource
 import com.github.avbox.osc.api.BuiltinSources
 import com.github.avbox.osc.player.danmu.DanmakuApi
 import com.github.avbox.osc.player.danmu.DanmakuEnv

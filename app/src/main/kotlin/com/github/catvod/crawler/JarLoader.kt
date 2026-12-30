@@ -7,6 +7,7 @@ import android.util.Log
 
 import com.github.catvod.Proxy
 import com.github.catvod.net.OkHttp
+import com.github.avbox.osc.data.settings.DanmuSettingsStore
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.server.ControlManager
 import com.github.avbox.osc.server.RemoteServer
@@ -149,7 +150,7 @@ class JarLoader {
                 return false
             }
             invokeProxy(key, loader)
-            invokeDanmaku(key, loader)
+            if (DanmuSettingsStore.current.open) invokeDanmaku(key, loader)
             injectProxyPort(loader)
             loaders[key] = loader
             BootGuard.scheduleStableRunReset()
@@ -175,6 +176,9 @@ class JarLoader {
                     if (entry.name == "classes.dex") {
                         val text = String(zip.getInputStream(entry).readBytes(), Charsets.ISO_8859_1)
                         if (text.contains("BaseSpiderGuard") || text.contains("Lcom/github/catvod/spider/DexNative;") || text.contains("LoadNiMa")) return true
+                        // 嗷呜弹幕 Amns 系列 native loader：Init.init() 从 assets 释放 .so 并 System.load，
+                        // 其防移植校验会直接结束进程（vivo exit-info: reason=UNKNOWN），换源预热加载该 jar 即闪退。
+                        if (text.contains("Lcom/github/catvod/spider/NativeAmns;") || text.contains("aowunnn.amns") || text.contains("awdm-") || text.contains(".aowuc")) return true
                     }
                 }
                 false
@@ -354,6 +358,7 @@ class JarLoader {
     }
 
     fun searchDanmuUi(name: String, episode: String, longClick: Boolean) {
+        if (!DanmuSettingsStore.current.open) return
         try {
             val methods = if (longClick) danmuLongClickMethods else danmuClickMethods
             val method = methods[recent] ?: methods["main"]
@@ -365,6 +370,7 @@ class JarLoader {
     }
 
     fun hasDanmuSearchUi(): Boolean {
+        if (!DanmuSettingsStore.current.open) return false
         return danmuClickMethods.containsKey(recent) || danmuLongClickMethods.containsKey(recent)
     }
 

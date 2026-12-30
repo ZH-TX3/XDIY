@@ -37,7 +37,7 @@ class JarLoaderGuardTest {
 
     // dex 里的类名/字符串是 MUTF-8，纯 ASCII 时与 ISO-8859-1 逐字节一致，直接当 payload 用
     private fun dex(vararg needles: String): ByteArray =
-        "dex\n035\0".toByteArray(Charsets.ISO_8859_1) + needles.joinToString("\0") { it }.toByteArray(Charsets.ISO_8859_1)
+        "dex\n035\u0000".toByteArray(Charsets.ISO_8859_1) + needles.joinToString("\u0000") { it }.toByteArray(Charsets.ISO_8859_1)
 
     @Test
     fun normalJar_isNotGuard() {
@@ -85,6 +85,21 @@ class JarLoaderGuardTest {
             "classes.dex" to dex("LoadNiMa"),
         )
         assertTrue(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun dexWithAowuNativeLoader_isGuard() {
+        // 嗷呜弹幕 Amns jar：Init.init 释放 assets 里的 .so 并 System.load，校验失败会结束进程
+        val markers = listOf(
+            "Lcom/github/catvod/spider/NativeAmns;",
+            "aowunnn.amns",
+            "awdm-",
+            ".aowuc",
+        )
+        markers.forEachIndexed { index, marker ->
+            val file = jar("aowu_$index.jar", "classes.dex" to dex(marker))
+            assertTrue("marker=$marker", loader.isGuardJar(file))
+        }
     }
 
     @Test

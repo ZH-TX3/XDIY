@@ -8,10 +8,12 @@ import android.util.Base64
 import com.github.catvod.crawler.JarLoader
 import com.github.catvod.crawler.JsLoader
 import com.github.catvod.crawler.Spider
+import com.github.catvod.crawler.SpiderNull
 import com.github.catvod.crawler.python.IPyLoader
 import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.data.PlaybackPorts
+import com.github.avbox.osc.data.settings.DanmuSettingsStore
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.BootGuard
@@ -381,6 +383,12 @@ class SpiderLoader {
         val api = sourceBean.api ?: ""
         // 刷新播放保护闸门：getSpider → parseJar 的 per-site jar 加载靠这个标志拦截
         isPlaybackProtectActive()
+        // 弹幕默认关闭：Amns/嗷呜弹幕壳 jar 的 Init.init 会释放 native .so 并 System.load，
+        // 防移植校验失败会直接结束进程（换源预热加载即闪退）。关闭时不下载、不加载、不初始化。
+        if (shouldSkipDanmuSource(DanmuSettingsStore.current.open, api, sourceBean.jar)) {
+            AppLog.i("echo-danmu: skip amns source (danmaku off) key=" + sourceBean.key + " api=" + api)
+            return SpiderNull()
+        }
         if (api.endsWith(".js") || api.contains(".js?")) {
             currentPyKey = ""
             return jsLoader.getSpider(sourceBean.key, sourceBean.api, sourceBean.ext, sourceBean.jar)
@@ -551,6 +559,16 @@ class SpiderLoader {
         // SpiderLoaderProtectTest 钉死 8 种组合：少任何一个信号都会漏拦「播放中装新 jar」。
         fun computePlaybackProtect(hasPage: Boolean, isLive: Boolean, hasSession: Boolean): Boolean =
             hasPage || isLive || hasSession
+
+        // 弹幕关闭时是否跳过「Amns/嗷呜弹幕」壳源：csp_XXXAmns 的 jar 会加载 native 弹幕库，
+        // 且 native 防移植校验失败会杀死整个进程（vivo exit-info: reason=UNKNOWN）。
+        fun shouldSkipDanmuSource(danmakuOpen: Boolean, api: String?, jar: String?): Boolean {
+            if (danmakuOpen) return false
+            val apiValue = api ?: ""
+            if (apiValue.endsWith("Amns", ignoreCase = true)) return true
+            val jarValue = jar ?: ""
+            return jarValue.contains("aowu", ignoreCase = true) || jarValue.contains("Amns", ignoreCase = true)
+        }
 
         // jar 失败文案分支：guard 跳过 → 固定文案；否则取 fallback（资源文案）
         fun jarLoadError(guardSkipped: Boolean, fallback: () -> String): String =

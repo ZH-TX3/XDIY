@@ -3,6 +3,7 @@ package com.github.avbox.osc.api
 import android.text.TextUtils
 
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.data.settings.DanmuSettingsStore
 import com.github.avbox.osc.util.AppLog
 
 import java.util.HashSet
@@ -31,8 +32,10 @@ class WarmQueue(private val owner: ApiConfig, private val spiderLoader: SpiderLo
     fun warmSearchSpiders(sources: List<SourceBean?>, home: SourceBean?) {
         val sharedSpiderApis: MutableSet<String> = HashSet()
         val spiderApis: MutableSet<String> = HashSet()
+        val danmakuOpen = DanmuSettingsStore.current.open
         for (source in sources) {
             if (source == null || source.type != 3) continue
+            if (SpiderLoader.shouldSkipDanmuSource(danmakuOpen, source.api, source.jar)) continue
             val spiderApiKey = source.jar + "|" + source.api
             if (!spiderApis.add(spiderApiKey)) sharedSpiderApis.add(spiderApiKey)
         }
@@ -46,6 +49,7 @@ class WarmQueue(private val owner: ApiConfig, private val spiderLoader: SpiderLo
                     break
                 }
                 if (source == null || source.type != 3 || !source.isSearchable()) continue
+                if (SpiderLoader.shouldSkipDanmuSource(danmakuOpen, source.api, source.jar)) continue
                 if (home != null && TextUtils.equals(home.key, source.key)) continue
                 if (sharedSpiderApis.contains(source.jar + "|" + source.api)) continue
                 if (eligibleCount >= 10) break

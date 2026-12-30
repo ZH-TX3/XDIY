@@ -88,4 +88,29 @@ class SpiderLoaderProtectTest {
         assertTrue(SpiderLoader.GUARD_SKIPPED_MSG.contains("Guard"))
         assertTrue(SpiderLoader.GUARD_SKIPPED_MSG.contains("直连"))
     }
+
+    // ---- 弹幕关闭时跳过 Amns/嗷呜弹幕源 ----
+
+    @Test
+    fun danmuOff_skipsAmnsSources() {
+        assertTrue(SpiderLoader.shouldSkipDanmuSource(false, "csp_JuzhiAmns", "https://x/a.jar"))
+        assertTrue(SpiderLoader.shouldSkipDanmuSource(false, "csp_RbysAmns", ""))
+        assertTrue(SpiderLoader.shouldSkipDanmuSource(false, "csp_Amns", null))
+        assertTrue(SpiderLoader.shouldSkipDanmuSource(false, "csp_RbysAmns".lowercase(), null))
+        assertTrue(SpiderLoader.shouldSkipDanmuSource(false, "", "https://x/aowu-danmu.jar"))
+        assertTrue(SpiderLoader.shouldSkipDanmuSource(false, "", "https://x/fooAmns.jar"))
+    }
+
+    @Test
+    fun danmuOff_doesNotSkipNormalSources() {
+        assertFalse(SpiderLoader.shouldSkipDanmuSource(false, "csp_Xbpq", "https://x/main.jar"))
+        assertFalse(SpiderLoader.shouldSkipDanmuSource(false, "csp.douban", null))
+        assertFalse(SpiderLoader.shouldSkipDanmuSource(false, null, null))
+    }
+
+    @Test
+    fun danmuOn_doesNotSkipAmnsSource() {
+        // 用户主动打开弹幕后不再在此处跳过；危险 native jar 仍由 JarLoader guard 兜底拦截
+        assertFalse(SpiderLoader.shouldSkipDanmuSource(true, "csp_JuzhiAmns", "https://x/a.jar"))
+    }
 }
