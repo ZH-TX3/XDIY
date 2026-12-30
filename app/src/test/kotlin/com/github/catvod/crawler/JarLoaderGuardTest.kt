@@ -1,0 +1,114 @@
+package com.github.catvod.crawler
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * 加固（Guard）爬虫 jar 识别：JarLoader.isGuardJar。
+ *
+ * 防什么事故：guard jar 的 Init.init() 校验宿主包名失败会 native 层 SIGKILL 整个进程。
+ * 判定漏掉一种特征 = 装上该 jar 即闪退；判定过宽 = 正常 jar 被当成加固跳过，源不可用。
+ * 这里用 zip 现造 4 类假 jar 钉住四个特征分支 + 一个负例。
+ */
+class JarLoaderGuardTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val loader = JarLoader()
+
+    private fun jar(name: String, vararg entries: Pair<String, ByteArray>): File {
+        val file = tmp.newFile(name)
+        ZipOutputStream(file.outputStream().buffered()).use { zip ->
+            for ((path, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    // dex 里的类名/字符串是 MUTF-8，纯 ASCII 时与 ISO-8859-1 逐字节一致，直接当 payload 用
+    private fun dex(vararg needles: String): ByteArray =
+        "dex\n035\0".toByteArray(Charsets.ISO_8859_1) + needles.joinToString("\0") { it }.toByteArray(Charsets.ISO_8859_1)
+
+    @Test
+    fun normalJar_isNotGuard() {
+        val file = jar(
+            "normal.jar",
+            "classes.dex" to dex("Lcom/github/catvod/spider/Xbpq;", "Lcom/github/catvod/spider/Init;"),
+            "META-INF/MANIFEST.MF" to "Manifest-Version: 1.0\n".toByteArray(),
+        )
+        assertFalse(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun jarWithGuardAsset_isGuard() {
+        // 任意路径下的 *.guard 加密载荷（不限于 assets/x.guard）
+        val file = jar(
+            "asset.jar",
+            "classes.dex" to dex("Lcom/github/catvod/spider/Init;"),
+            "assets/x.guard" to ByteArray(16) { 0x55 },
+        )
+        assertTrue(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun dexWithBaseSpiderGuard_isGuard() {
+        val file = jar(
+            "base.jar",
+            "classes.dex" to dex("Lcom/github/catvod/spider/BaseSpiderGuard;", "Lcom/github/catvod/spider/Init;"),
+        )
+        assertTrue(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun dexWithDexNativeDescriptor_isGuard() {
+        val file = jar(
+            "native.jar",
+            "classes.dex" to dex("Lcom/github/catvod/spider/DexNative;"),
+        )
+        assertTrue(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun dexWithLoadNiMa_isGuard() {
+        val file = jar(
+            "nima.jar",
+            "classes.dex" to dex("LoadNiMa"),
+        )
+        assertTrue(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun guardStringOutsideDex_isNotGuard() {
+        // 特征只扫 classes.dex；guard 字样出现在别的资源里不算（防过宽）
+        val file = jar(
+            "wide.jar",
+            "classes.dex" to dex("Lcom/github/catvod/spider/Init;"),
+            "res/raw/note.txt" to "BaseSpiderGuard LoadNiMa".toByteArray(),
+        )
+        assertFalse(loader.isGuardJar(file))
+    }
+
+    @Test
+    fun missingOrCorruptFile_isNotGuard_andDoesNotThrow() {
+        // 判定失败一律放行到后续正常加载路径并由其报错，不能在检测阶段抛异常拖死加载链
+        assertFalse(loader.isGuardJar(File(tmp.root, "nope.jar")))
+        val corrupt = tmp.newFile("corrupt.jar").apply { writeBytes(byteArrayOf(0x50, 0x4b, 0x03, 0x04)) }
+        assertFalse(loader.isGuardJar(corrupt))
+    }
+
+    @Test
+    fun guardSkipped_defaultsFalse() {
+        // guardSkipped 是 SpiderLoader.jarLoadError 文案分支的输入，初值必须是 false
+        assertFalse(loader.guardSkipped)
+    }
+}

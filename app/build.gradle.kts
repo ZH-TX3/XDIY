@@ -16,7 +16,7 @@ android {
         applicationId = "com.x.diy.tv"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 59
+        versionCode = 60
         versionName = providers.gradleProperty("avboxVersion").getOrElse("1.3.2")
         multiDexEnabled = true
         ndk {

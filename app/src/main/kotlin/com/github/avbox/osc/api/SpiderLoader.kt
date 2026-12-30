@@ -97,8 +97,7 @@ class SpiderLoader {
         fun complete(file: File?, error: String?)
     }
 
-    private fun jarLoadError(): String =
-        if (jarLoader.guardSkipped) GUARD_SKIPPED_MSG else str(R.string.toast_jar_load_failed)
+    private fun jarLoadError(): String = jarLoadError(jarLoader.guardSkipped) { str(R.string.toast_jar_load_failed) }
 
     // 播放保护是否生效：三个信号任一为真即认为「正在消费内容」——
     // 前台播放页挂载 / 直播模式 / 媒体会话活跃（前台视频或后台音频，含暂停）。
@@ -107,7 +106,7 @@ class SpiderLoader {
     // 路径不经过 loadJar，靠这个注入标志在爬虫层内自行拦截（爬虫层不反向依赖 api 包）。
     private fun isPlaybackProtectActive(): Boolean {
         val ports = PlaybackPorts.ports ?: return false
-        val active = ports.hasAttachedPage() || ports.isLiveMode() || ports.hasActiveMediaSession()
+        val active = computePlaybackProtect(ports.hasAttachedPage(), ports.isLiveMode(), ports.hasActiveMediaSession())
         jarLoader.playbackGuardActive = active
         return active
     }
@@ -547,6 +546,15 @@ class SpiderLoader {
         private const val LOAD_JAR_MAX_RETRY = 1
 
         const val GUARD_SKIPPED_MSG = "该源使用加固爬虫（Guard），已跳过加载（仅直连站点可用）"
+
+        // 三信号 OR 的纯逻辑（companion 形态，单测不实例化 SpiderLoader——构造器里有 Handler/Executor）。
+        // SpiderLoaderProtectTest 钉死 8 种组合：少任何一个信号都会漏拦「播放中装新 jar」。
+        fun computePlaybackProtect(hasPage: Boolean, isLive: Boolean, hasSession: Boolean): Boolean =
+            hasPage || isLive || hasSession
+
+        // jar 失败文案分支：guard 跳过 → 固定文案；否则取 fallback（资源文案）
+        fun jarLoadError(guardSkipped: Boolean, fallback: () -> String): String =
+            if (guardSkipped) GUARD_SKIPPED_MSG else fallback()
 
         // 播放保护挂起时的提示文案：上层把它当普通 jar 失败 toast，用户能感知到「播放中没换源」
         const val PLAYBACK_DEFERRED_MSG = "播放中暂不加载新爬虫源，退出播放后重试" // i18n: keep

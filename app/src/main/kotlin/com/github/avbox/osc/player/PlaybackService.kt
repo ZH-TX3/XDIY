@@ -578,14 +578,21 @@ class PlaybackService : Service() {
             return !ScreenUtils.isTv(context)
         }
 
+        // 纯判定，不碰 Android 框架，jvmSharedTest 直接测（PlaybackPortsTest 回归 ea984b3 事故）：
+        // 服务实例不在 / 会话已 release 都视为「无活跃会话」，否则活跃。
+        @JvmStatic
+        fun isMediaSessionActive(instance: Any?, session: Any?): Boolean = instance != null && session != null
+
         // 播放保护（防 guard jar 杀进程）：媒体会话是否活跃。
         // stopPlaybackSession 会 release 并置空 mediaSession，onCreate 重建——
         // 所以「mediaSession != null 且 service 实例存活」= 正在播放或后台音频（含暂停）。
         // 引擎 idle-release 期间（退出播放后 60 秒）会话已停止，不会误拦用户主动切源。
+        // 注意：匿名 PlaybackDataPorts 实现里同名不带限定调用会解析到自身 override（无穷递归，
+        // ea984b3 事故），所以这个入口的名字不能与接口方法 hasActiveMediaSession 相同。
         @JvmStatic
         fun isMediaSessionActive(): Boolean {
             val service = instance ?: return false
-            return service.mediaSession != null
+            return isMediaSessionActive(service, service.mediaSession)
         }
 
         @JvmStatic

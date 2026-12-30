@@ -164,7 +164,8 @@ class JarLoader {
 
     // 加固（Guard）爬虫 jar：内含 *.guard 加密载荷 + native loader，Init.init() 会校验宿主包名，
     // 包名不在白名单时直接 Process.killProcess(SIG 9)。我们还没做绕过，先识别并跳过，避免整个 app 被杀。
-    private fun isGuardJar(file: File): Boolean {
+    // internal（非 private）只为单测 JarLoaderGuardTest 直接造 zip 验判定；宿主无其他调用方。
+    internal fun isGuardJar(file: File): Boolean {
         return try {
             ZipFile(file).use { zip ->
                 val entries = zip.entries()

@@ -12,6 +12,7 @@ import com.github.avbox.osc.player.danmu.DanmakuMessage
 import com.github.avbox.osc.api.SearchSourcesState
 import com.github.avbox.osc.api.ConfigRepository
 import com.github.avbox.osc.api.SpiderLoader
+import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.data.CurrentSubscription
 import com.github.avbox.osc.data.PlaybackPorts
@@ -263,9 +264,7 @@ object AppBootstrap {
     // 运行中换源回退的已试 URL（会话内）：只在 initMutex 内读写，同一坏源不重复试，防死循环
 
     // guard jar 被跳过后，判断当前配置是否还有直连站（type 0/1）可用；全空则首页会空白，需要换源
-    private fun hasDirectSites(): Boolean {
-        return ApiConfig.get().getSourceBeanList().any { it.type == 0 || it.type == 1 }
-    }
+    private fun hasDirectSites(): Boolean = hasDirectSites(ApiConfig.get().getSourceBeanList())
     private val triedFallbackUrls = LinkedHashSet<String>()
 
     private fun markTriedFallback(url: String) {
@@ -284,16 +283,9 @@ object AppBootstrap {
         }
         if (subUrls.isEmpty()) return "" to ""
         val builtin = BuiltinSources.load(context)
-        val ranked = ArrayList<String>(subUrls.size)
-        builtin.filter { it.status == "ok" }
-            .sortedByDescending { it.usableSites ?: it.sites }
-            .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
-        builtin.filter { it.status != "ok" }
-            .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
-        subUrls.forEach { if (!ranked.contains(it)) ranked.add(it) }
         val excluded = ArrayList<String>(BootGuard.disabledSources())
         excluded.addAll(triedFallbackUrls)
-        val pick = BootGuard.pickFallbackUrl(bad, ranked, emptyList(), excluded)
+        val pick = pickFallback(builtin, subUrls, bad, excluded)
         if (pick.isEmpty()) return "" to ""
         val builtinName = builtin.firstOrNull { it.url == pick }?.name.orEmpty()
         val subscribeName = subscribes.firstOrNull { HistoryHelper.apiLineUrl(it) == pick }
@@ -301,6 +293,33 @@ object AppBootstrap {
             .orEmpty()
         val name = builtinName.ifEmpty { subscribeName }.ifEmpty { pick }
         return pick to name
+    }
+
+    // 直连站判定（type 0/1 = 直连，3 = 仅 spider）：纯函数，单测 AppBootstrapFallbackTest
+    fun hasDirectSites(sites: List<SourceBean>): Boolean = sites.any { it.type == 0 || it.type == 1 }
+
+    // 回退候选排序（纯逻辑，不碰 KV）：订阅内、status=ok 的内置源优先（usable_sites 降序，
+    // 缺省用 sites），其次非 ok 内置源按原序，最后是没进内置表的订阅 URL（按订阅顺序）。
+    fun rankFallbackCandidates(builtin: List<BuiltinSource>, subUrls: List<String>): List<String> {
+        val ranked = ArrayList<String>(subUrls.size)
+        builtin.filter { it.status == "ok" }
+            .sortedByDescending { it.usableSites ?: it.sites }
+            .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
+        builtin.filter { it.status != "ok" }
+            .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
+        subUrls.forEach { if (!ranked.contains(it)) ranked.add(it) }
+        return ranked
+    }
+
+    // 从排序后的候选里挑第一个：排除刚失败的 bad 与 disabled+已试过（tried）的 URL。
+    // 与 BootGuard.pickFallbackUrl(history=ranked, subscribes=[]) 等价，纯函数可直接测「同一坏源不重试」。
+    fun pickFallback(builtin: List<BuiltinSource>, subUrls: List<String>, bad: String, excluded: List<String>): String {
+        val badTrimmed = bad.trim { it <= ' ' }
+        for (raw in rankFallbackCandidates(builtin, subUrls)) {
+            val url = raw.trim { it <= ' ' }
+            if (url.isNotEmpty() && url != badTrimmed && !excluded.contains(url)) return url
+        }
+        return ""
     }
 
     private fun switchToFallback(url: String, name: String) {
