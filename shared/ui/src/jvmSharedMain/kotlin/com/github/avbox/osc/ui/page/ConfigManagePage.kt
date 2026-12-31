@@ -830,8 +830,9 @@ private fun VodSourceList(
         val draggedInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         // 等布局追上上一轮换位后再判断下一格，避免同帧连续事件算错槽位
         if (draggedInfo.index != from) return
+        // 允许跨多格换位：边缘自动滚动时每帧位移大，只限相邻会「抖一下停住」且滚到顶极慢
         val rawTarget = dragTargetIndex(listState, key, draggingOffset) ?: return
-        val target = rawTarget.coerceIn(maxOf(0, from - 1), minOf(order.lastIndex, from + 1))
+        val target = rawTarget.coerceIn(0, order.lastIndex)
         if (target == from) return
         val shift = draggedItemShift(listState, from, target)
         localOrder = order.toMutableList().apply { add(target, removeAt(from)) }
@@ -854,7 +855,7 @@ private fun VodSourceList(
             val layoutInfo = listState.layoutInfo
             val info = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: continue
             val center = info.offset + draggingOffset + info.size / 2f
-            val topEdge = layoutInfo.viewportStartOffset + edgePx
+            val topEdge = maxOf(0, layoutInfo.viewportStartOffset) + edgePx
             val bottomEdge = layoutInfo.viewportEndOffset - edgePx
             val speed = when {
                 center < topEdge -> -scrollStepPx * ((topEdge - center) / edgePx).coerceIn(0.25f, 1f)
