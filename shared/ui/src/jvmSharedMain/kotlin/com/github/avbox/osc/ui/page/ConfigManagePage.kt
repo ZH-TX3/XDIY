@@ -1,6 +1,8 @@
 package com.github.avbox.osc.ui.page
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -54,7 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -811,23 +815,26 @@ private fun VodSourceList(
     val sourceList = state.mergedSources
     val listState = rememberLazyListState()
     // 拖动的手势 / 换位 / 边缘自动滚动 / 落定动画全部由 sh.calvin.reorderable 负责。
-    // 我们只做两件事：拖动过程中逐次把「最新 url 顺序」暂存在 dragUrls 里，
-    // 整次拖动结束（把手松手）时一次性 actions.moveSource 落 KV。
-    var dragUrls by remember { mutableStateOf<List<String>?>(null) }
-    val latestUrls by rememberUpdatedState(sourceList.map { it.url })
+    // 拖动期间只在 UI 层维护临时顺序 `dragOrder`（仅内存），松手才经 actions.moveSource 单次落 KV。
+    // 关键：onMove 必须真正改变展示列表的顺序 —— reorderable 会等布局追上本次换位后再允许下一次换位，
+    // 只记录不重排会让每次换位都撞 1s 超时，表现为拖动卡顿、不跟手。
+    var dragOrder by remember { mutableStateOf<List<MergedSourceUi>?>(null) }
+    val display = dragOrder ?: sourceList
+    val latestSourceList = rememberUpdatedState(sourceList)
+    val haptic = LocalHapticFeedback.current
     val reorderState = rememberReorderableLazyListState(
         lazyListState = listState,
         scrollThresholdPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
         onMove = { from, to ->
-            val current = dragUrls ?: latestUrls
-            val moved = current.toMutableList().apply {
-                val fromIndex = indexOf(from.key)
-                val toIndex = indexOf(to.key)
-                if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+            val current = dragOrder ?: latestSourceList.value
+            val fromIndex = current.indexOfFirst { it.url == from.key }
+            val toIndex = current.indexOfFirst { it.url == to.key }
+            if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+                dragOrder = current.toMutableList().apply {
                     add(toIndex, removeAt(fromIndex))
                 }
+                haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
             }
-            dragUrls = moved
         },
     )
     val probingCount = state.probing.size
@@ -869,14 +876,17 @@ private fun VodSourceList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             userScrollEnabled = !reorderState.isAnyItemDragging,
         ) {
-            itemsIndexed(sourceList, key = { _, entry -> entry.url }) { _, entry ->
+            itemsIndexed(display, key = { _, entry -> entry.url }) { _, entry ->
                 ReorderableItem(
                     state = reorderState,
                     key = entry.url,
                     enabled = !state.manageMode,
                     animateItemModifier = Modifier.animateItem(
                         fadeInSpec = motionEffectsSpec(),
-                        placementSpec = motionSpatialSpec(),
+                        placementSpec = spring(
+                            stiffness = Spring.StiffnessMedium,
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                        ),
                         fadeOutSpec = motionEffectsSpec(),
                     ),
                 ) { isDragging ->
@@ -888,20 +898,24 @@ private fun VodSourceList(
                         selected = entry.raw in state.selected,
                         dragging = isDragging,
                         draggable = !state.manageMode,
-                        dragHandleModifier = Modifier.longPressDraggableHandle(
+                        dragHandleModifier = Modifier.draggableHandle(
                             enabled = !state.manageMode,
                             onDragStarted = {
                                 focusManager.clearFocus()
-                                dragUrls = latestUrls
+                                haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                             },
                             onDragStopped = {
-                                val urls = dragUrls
-                                val url = entry.url
-                                if (urls != null) {
-                                    val slot = urls.indexOf(url)
-                                    if (slot >= 0) actions.moveSource(url, slot, urls)
+                                // 收尾状态先定，避免 onDragStopped 里重置 dragOrder 影响本次落定
+                                val order = dragOrder
+                                dragOrder = null
+                                haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                if (order != null) {
+                                    val urls = order.map { it.url }
+                                    if (urls != latestSourceList.value.map { it.url }) {
+                                        val slot = urls.indexOf(entry.url)
+                                        if (slot >= 0) actions.moveSource(entry.url, slot, urls)
+                                    }
                                 }
-                                dragUrls = null
                             },
                         ),
                         onClick = {
