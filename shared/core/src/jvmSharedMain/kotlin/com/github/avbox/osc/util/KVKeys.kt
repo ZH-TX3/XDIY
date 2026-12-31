@@ -107,6 +107,7 @@ object KVKeys {
     const val DANMU_API_USE_DEFAULT = "danmu_api_use_default"
     const val SOURCE_NAME_CACHE = "source_name_cache"
     const val SUBSCRIBE_LIST = "subscribe_list"
+    const val SOURCE_ORDER = "source_order"
     const val LIVE_SUBSCRIBE_LIST = "live_subscribe_list"
     const val THEME_SOURCE = "theme_source"
     const val THEME_MODE = "theme_mode"

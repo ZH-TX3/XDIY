@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +35,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,14 +44,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +89,7 @@ import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.util.HistoryHelper
+import kotlinx.coroutines.launch
 import com.github.avbox.shared.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -797,8 +808,15 @@ private fun VodSourceList(
     actions: ConfigManageUiActions,
     focusManager: FocusManager,
 ) {
-    val merged = state.mergedSources
+    // 展示列表：拖动中用本地临时重排（拖离时换位预览），松手 moveSource 落定回灌 manualOrder
+    var localOrder by remember { mutableStateOf<List<MergedSourceUi>?>(null) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var draggingOffset by remember { mutableFloatStateOf(0f) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val merged = localOrder ?: state.mergedSources
     val mergedKeys = remember(merged) { merged.uniqueLazyKeys { it.url } }
+    val keyToIndex = remember(mergedKeys) { mergedKeys.withIndex().associate { (i, k) -> k to i } }
     val probingCount = state.probing.size
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -824,7 +842,7 @@ private fun VodSourceList(
             }
         }
         LazyColumn(
-            state = rememberLazyListState(),
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .clearFocusOnDrag(focusManager),
@@ -836,14 +854,54 @@ private fun VodSourceList(
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            itemsIndexed(merged, key = { index, _ -> mergedKeys.getOrElse(index) { "__idx_$index" } }) { _, entry ->
+            itemsIndexed(merged, key = { index, _ -> mergedKeys.getOrElse(index) { "__idx_$index" } }) { index, entry ->
+                val isDragging = draggingKey == entry.url
                 MergedSourceCard(
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = motionEffectsSpec(),
-                        placementSpec = motionSpatialSpec(),
-                        fadeOutSpec = motionEffectsSpec(),
-                    ),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            translationY = if (isDragging) draggingOffset else 0f
+                            shadowElevation = if (isDragging) 16.dp.toPx() else 0f
+                        }
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .animateItem(
+                            fadeInSpec = motionEffectsSpec(),
+                            placementSpec = motionSpatialSpec(),
+                            fadeOutSpec = motionEffectsSpec(),
+                        ),
                     entry = entry,
+                    draggable = !state.manageMode,
+                    dragging = isDragging,
+                    onDragStart = {
+                        if (localOrder == null) localOrder = state.mergedSources
+                        draggingKey = entry.url
+                        draggingOffset = 0f
+                        focusManager.clearFocus()
+                    },
+                    onDrag = { delta ->
+                        draggingOffset += delta
+                        val key = draggingKey ?: return@MergedSourceCard
+                        val current = localOrder ?: return@MergedSourceCard
+                        val from = keyToIndex[mergedKeys[index]] ?: return@MergedSourceCard
+                        val target = dragTargetIndex(listState, key, draggingOffset) ?: return@MergedSourceCard
+                        if (target != from) {
+                            localOrder = current.toMutableList().apply {
+                                add(target, removeAt(from))
+                            }
+                            draggingOffset -= draggedItemShift(listState, from, target)
+                        }
+                    },
+                    onDragEnd = {
+                        val url = draggingKey
+                        val order = localOrder
+                        if (url != null && order != null) {
+                            // 落定：目标 index 以松手时展示位次为准，经 shared 层 resolveManualOrder 持久化
+                            val targetIndex = order.indexOfFirst { it.url == url }.coerceAtLeast(0)
+                            actions.moveSource(url, targetIndex, order.map { it.url })
+                        }
+                        localOrder = null
+                        draggingKey = null
+                        draggingOffset = 0f
+                    },
                     probing = entry.url in state.probing,
                     probe = state.probeResults[entry.url],
                     manageMode = state.manageMode,
@@ -868,6 +926,32 @@ private fun VodSourceList(
     }
 }
 
+/**
+ * 拖动位移 → 目标槽位：用 LazyListState 的 itemInfo 算被拖项中心越过的相邻项中点，
+ * 返回目标项在可见列表里的位次（不含 header 的数据序，与 localOrder 一致）。
+ */
+private fun dragTargetIndex(listState: LazyListState, itemKey: String, offset: Float): Int? {
+    val infos = listState.layoutInfo.visibleItemsInfo
+    val dragged = infos.firstOrNull { it.key == itemKey } ?: return null
+    val draggedCenter = dragged.offset + offset + dragged.size / 2f
+    if (draggedCenter < 0f) return null
+    val before = infos.lastOrNull { it.key != itemKey && it.offset + it.size / 2f > draggedCenter && it.offset < dragged.offset }
+    val after = infos.firstOrNull { it.key != itemKey && it.offset + it.size / 2f < draggedCenter && it.offset > dragged.offset }
+    return when {
+        before != null -> infos.indexOf(before)
+        after != null -> infos.indexOf(after)
+        else -> null
+    }
+}
+
+/** 被拖项从 from 槽换到 to 槽后，反抵消已渲染的 translationY，避免视觉跳变。 */
+private fun draggedItemShift(listState: LazyListState, fromIndex: Int, toIndex: Int): Float {
+    val infos = listState.layoutInfo.visibleItemsInfo
+    val from = infos.getOrNull(fromIndex) ?: return 0f
+    val to = infos.getOrNull(toIndex) ?: return 0f
+    return (to.offset - from.offset).toFloat()
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MergedSourceCard(
@@ -877,6 +961,11 @@ private fun MergedSourceCard(
     manageMode: Boolean,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    draggable: Boolean = false,
+    dragging: Boolean = false,
+    onDragStart: () -> Unit = {},
+    onDrag: (Float) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSwitch: () -> Unit,
@@ -985,6 +1074,28 @@ private fun MergedSourceCard(
                 }
             }
             Spacer(Modifier.width(8.dp))
+            if (draggable) {
+                Icon(
+                    imageVector = Icons.Filled.DragHandle,
+                    contentDescription = "拖动排序", // i18n: keep
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier
+                        .size(28.dp)
+                        .graphicsLayer(alpha = if (dragging) 1f else 0.7f)
+                        .pointerInput(entry.url) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { onDragStart() },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    onDrag(dragAmount.y)
+                                },
+                                onDragEnd = { onDragEnd() },
+                                onDragCancel = { onDragEnd() },
+                            )
+                        },
+                )
+                Spacer(Modifier.width(4.dp))
+            }
             MergedSourceControl(
                 entry = entry,
                 manageMode = manageMode,

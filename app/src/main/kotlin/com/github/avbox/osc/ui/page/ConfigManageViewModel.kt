@@ -54,6 +54,8 @@ class ConfigManageViewModel(
     val probeResults = _probeResults.asStateFlow()
     private val _probing = MutableStateFlow(emptySet<String>())
     val probing = _probing.asStateFlow()
+    private val _manualOrder = MutableStateFlow<List<String>>(KV.get(KVKeys.SOURCE_ORDER, ArrayList<String>()))
+    val manualOrder = _manualOrder.asStateFlow()
     private val _liveItems = MutableStateFlow(loadSubscribes(SubscribeMode.Live))
     val liveItems = _liveItems.asStateFlow()
     private val _activeUrl = MutableStateFlow(KV.get(KVKeys.API_URL, ""))
@@ -397,6 +399,13 @@ class ConfigManageViewModel(
         val existed = loadSubscribes(SubscribeMode.Vod).any { parseSubscribe(it).url == url }
         _vodItems.value = saveSubscribe(SubscribeMode.Vod, name, url)
         return existed
+    }
+
+    /** 拖动落定：经 shared 层纯函数算新顺序，持久化 + 回灌状态（单次落盘，非循环写）。 */
+    fun moveSource(url: String, toIndex: Int, visibleUrls: List<String>) {
+        val newOrder = resolveManualOrder(visibleUrls, url, toIndex)
+        KV.put(KVKeys.SOURCE_ORDER, ArrayList(newOrder))
+        _manualOrder.value = newOrder
     }
 
     fun addBuiltin(item: BuiltinSourceUi) {

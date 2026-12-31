@@ -27,6 +27,7 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
     val editTarget by vm.editTarget.collectAsState()
     val pendingSwitch by vm.pendingSwitch.collectAsState()
     val toastEvent by vm.toastEvent.collectAsState()
+    val manualOrder by vm.manualOrder.collectAsState()
     val tmdbState by vm.tmdbState().collectAsState()
     val tmdbTesting by vm.tmdbTesting().collectAsState()
 
@@ -49,6 +50,7 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
             tmdb = tmdbState,
             tmdbTesting = tmdbTesting,
             liveApiLineMode = vm.isLiveApiLineMode,
+            manualOrder = manualOrder,
         ),
         actions = ConfigManageUiActions(
             clearToast = { vm.clearToast() },
@@ -69,6 +71,7 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
             importAllBuiltin = { vm.importAllBuiltin() },
             probeOne = { vm.probeOne(it) },
             probeAll = { vm.probeAll() },
+            moveSource = { url, toIndex, visibleUrls -> vm.moveSource(url, toIndex, visibleUrls) },
             tmdb = remember(vm) { vm.tmdbActions() },
             pickLocalFile = { onPicked ->
                 (context as? ConfigManageActivity)?.launchLocalConfig { pickedName, pickedApi ->

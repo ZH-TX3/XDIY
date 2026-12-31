@@ -79,10 +79,12 @@ data class ConfigManageUiState(
     ),
     val tmdbTesting: TmdbTest = TmdbTest.None,
     val liveApiLineMode: Boolean = false,
+    /** 手动拖动排序记录（KV: source_order，VM 落定后回灌，mergedSources 派生消费）。 */
+    val manualOrder: List<String> = emptyList(),
 ) {
     /** 点播 tab 单列表：builtin+订阅合并、已订阅排前（纯派生，desktop 无 builtin 时自然为订阅列表）。 */
     val mergedSources: List<MergedSourceUi> by lazy {
-        mergeVodSources(builtinSources, vodItems, activeUrl, disabledUrls)
+        mergeVodSources(builtinSources, vodItems, activeUrl, disabledUrls, manualOrder)
     }
 }
 
@@ -106,6 +108,7 @@ data class ConfigManageUiActions(
     val importAllBuiltin: () -> Unit = {},
     val probeOne: (String) -> Unit = {},
     val probeAll: () -> Unit = {},
+    val moveSource: (String, Int, List<String>) -> Unit = { _, _, _ -> },
     val tmdb: ConfigTmdbActions,
     val pickLocalFile: ((name: String, api: String) -> Unit) -> Unit,
 )
@@ -131,6 +134,35 @@ data class MergedSourceUi(
  * 已订阅的按订阅顺序排最前，未订阅的按 builtin 顺序（usableSites 降序）跟在后面。
  */
 fun mergeVodSources(
+    builtinSources: List<BuiltinSourceUi>,
+    vodItems: List<String>,
+    activeUrl: String,
+    disabledUrls: Set<String>,
+    manualOrder: List<String> = emptyList(),
+): List<MergedSourceUi> {
+    val merged = mergeVodSourcesAutomatic(builtinSources, vodItems, activeUrl, disabledUrls)
+    if (manualOrder.isEmpty()) return merged
+    val byUrl = merged.associateBy { it.url }
+    val out = ArrayList<MergedSourceUi>(merged.size)
+    val placed = HashSet<String>()
+    // 手动记录的顺序优先（stale url 跳过、重复记录取首次出现位）
+    manualOrder.forEach { url ->
+        val entry = byUrl[url] ?: return@forEach
+        if (!placed.add(url)) return@forEach
+        out.add(entry)
+    }
+    // 激活源钉顶（压过手动排序——用户切源后立即可见）
+    if (activeUrl.isNotEmpty()) {
+        val active = out.firstOrNull { it.active }
+        if (active != null && out.remove(active)) out.add(0, active)
+    }
+    // 手动没覆盖的源按自动顺序垫后
+    merged.forEach { if (it.url !in placed) out.add(it) }
+    return out
+}
+
+/** 自动排序（无手动记录时的基线）：已订阅按订阅顺序在前，未订阅按 usableSites 降序垫后。 */
+private fun mergeVodSourcesAutomatic(
     builtinSources: List<BuiltinSourceUi>,
     vodItems: List<String>,
     activeUrl: String,
@@ -170,4 +202,23 @@ fun mergeVodSources(
         }
         .toList()
     return subscribed + rest
+}
+
+/**
+ * 拖动落定：把 [url] 在可见列表里挪到 [toIndex]，返回新的 manualOrder（持久化用）。
+ * - 越界钳制到列表末尾
+ * - url 不在可见列表 → 返回现值（manualOrderOf 语义：维持 KV 现值不动）
+ */
+fun resolveManualOrder(
+    visibleUrls: List<String>,
+    url: String,
+    toIndex: Int,
+): List<String> {
+    val existing = visibleUrls
+    if (!existing.contains(url)) return existing
+    val clamped = toIndex.coerceIn(0, existing.size - 1)
+    val next = existing.toMutableList()
+    next.remove(url)
+    next.add(clamped, url)
+    return next
 }
