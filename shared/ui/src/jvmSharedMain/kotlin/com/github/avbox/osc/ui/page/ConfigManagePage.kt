@@ -1,36 +1,4 @@
-package com.github.avbox.osc.ui.page
-
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-<<<<<<< Updated upstream
 import androidx.compose.foundation.lazy.LazyListItemInfo
-=======
->>>>>>> Stashed changes
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -883,7 +851,6 @@ private fun VodSourceList(
             userScrollEnabled = !dragEnabled,
         ) {
             itemsIndexed(merged, key = { index, _ -> mergedKeys.getOrElse(index) { "__idx_$index" } }) { index, entry ->
-<<<<<<< Updated upstream
                 val isDragging = draggingKey == entry.url
                 MergedSourceCard(
                     modifier = Modifier
@@ -892,29 +859,11 @@ private fun VodSourceList(
                             shadowElevation = if (isDragging) 16.dp.toPx() else 0f
                         }
                         .zIndex(if (isDragging) 1f else 0f)
-=======
-                val itemKey = mergedKeys[index]
-                val isDragging = dragState.draggingKey == itemKey
-                MergedSourceCard(
-                    modifier = Modifier
->>>>>>> Stashed changes
                         .animateItem(
                             fadeInSpec = motionEffectsSpec(),
                             placementSpec = motionSpatialSpec(),
                             fadeOutSpec = motionEffectsSpec(),
-<<<<<<< Updated upstream
                         ),
-=======
-                        )
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer {
-                            // 拖动中的悬浮感只作用在跟手偏移上；松手归零，布局完全交给列表手动重排
-                            if (isDragging) {
-                                translationY = dragState.touchDeltaY
-                                if (dragState.touchDeltaY != 0f) shadowElevation = 16f
-                            }
-                        },
->>>>>>> Stashed changes
                     entry = entry,
                     draggable = !state.manageMode,
                     dragging = isDragging,
@@ -987,7 +936,6 @@ private fun VodSourceList(
 }
 
 /**
-<<<<<<< Updated upstream
  * 拖动位移 → 目标槽位：用 LazyListState 的 itemInfo 算被拖项中心越过的相邻项中点，
  * 返回目标项在可见列表里的位次（不含 header 的数据序，与 localOrder 一致）。
  */
@@ -1012,88 +960,6 @@ private fun draggedItemShift(listState: LazyListState, fromIndex: Int, toIndex: 
     val to = infos.getOrNull(toIndex) ?: return 0f
     return (to.offset - from.offset).toFloat()
 }
-=======
- * 把手拖动重排（手写，零新依赖）：
- * - 长按把手进入拖动态（卡片主体 combinedClickable 不受影响，manageMode 长按选择不冲突）；
- * - 跟手期间实时换位：越过相邻卡片中线时交换元素（数据层换位，animateItem 出滑动动画）；
- * - 松手调 onSettled(url, 落点index) → moveSource 重建 manualOrder 并写 KV；
- * - 拖到视口上下边缘自动滚动，配合换位支持长列表整屏搬移。
- */
-private fun Modifier.dragHandle(
-    itemKey: String,
-    keys: () -> List<String>,
-    itemCount: () -> Int,
-    itemHeightPx: () -> Int,
-    listState: LazyListState,
-    state: VodDragState,
-    onSettled: (String, Int) -> Unit,
-): Modifier = composed {
-    val scope = rememberCoroutineScope()
-    var accumulated by remember { mutableStateOf(0f) }
-    pointerInput(itemKey) {
-        detectDragGesturesAfterLongPress(
-            onDragStart = { _ ->
-                accumulated = 0f
-                state.touchDeltaY = 0f
-                state.draggingKey = itemKey
-            },
-            onDrag = { change, _ ->
-                change.consume()
-                val currentKeys = keys()
-                val dragIndex = currentKeys.indexOf(state.draggingKey)
-                if (dragIndex < 0) return@detectDragGesturesAfterLongPress
-                accumulated += change.position.y - change.previousPosition.y
-                state.touchDeltaY = accumulated
-                // 越过相邻卡片中线 → 换位
-                val rowHeight = itemHeightPx()
-                if (rowHeight > 0) {
-                    val steps = (accumulated / rowHeight).toInt()
-                    if (steps != 0) {
-                        val target = (dragIndex + steps).coerceIn(0, itemCount() - 1)
-                        if (target != dragIndex) {
-                            onSettled(currentKeys[dragIndex], target)
-                            accumulated -= steps * rowHeight
-                            state.touchDeltaY = accumulated
-                        }
-                    }
-                }
-                // 视口边缘自动滚动（把手 pointerInput 的坐标是把手局部系，够近似用）
-                val pointerY = change.position.y
-                val viewport = size.height.toFloat()
-                val overscroll = when {
-                    pointerY < DRAG_EDGE_PX -> pointerY - DRAG_EDGE_PX
-                    pointerY > viewport - DRAG_EDGE_PX -> pointerY - (viewport - DRAG_EDGE_PX)
-                    else -> 0f
-                }
-                if (overscroll != 0f) {
-                    scope.launch {
-                        listState.dispatchRawDelta(overscroll * DRAG_EDGE_SPEED_RATIO)
-                    }
-                }
-            },
-            onDragEnd = {
-                val dragged = state.draggingKey
-                val dragIndex = keys().indexOf(dragged)
-                state.draggingKey = null
-                state.touchDeltaY = 0f
-                accumulated = 0f
-                if (dragged != null && dragIndex >= 0) {
-                    // 换位已实时落 manualOrder；终点再落一次幂等
-                    onSettled(dragged, dragIndex)
-                }
-            },
-            onDragCancel = {
-                state.draggingKey = null
-                state.touchDeltaY = 0f
-                accumulated = 0f
-            },
-        )
-    }
-}
-
-private const val DRAG_EDGE_PX = 90f
-private const val DRAG_EDGE_SPEED_RATIO = 0.35f
->>>>>>> Stashed changes
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

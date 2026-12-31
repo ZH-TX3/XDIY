@@ -1,91 +1,4 @@
-package com.github.avbox.osc.ui.page
-
-import androidx.compose.runtime.Immutable
-import com.github.avbox.osc.util.HistoryHelper
-import com.github.avbox.osc.util.KV
-import com.github.avbox.osc.util.KVKeys
-
-data class SubscribeSource(val name: String, val url: String)
-
-@Immutable
-data class BuiltinSourceUi(
-    val name: String,
-    val url: String,
-    val kind: String,
-    val sites: Int,
-    val status: String = "",
-    val httpCode: Int? = null,
-    val latencyMs: Long? = null,
-    val note: String = "",
-    val spiderGuard: Boolean? = null,
-    val directSites: Int? = null,
-    val usableSites: Int? = null,
-)
-
-@Immutable
-data class ProbeResultUi(
-    val ok: Boolean,
-    val httpCode: Int,
-    val latencyMs: Long,
-    val kind: String,
-    val sites: Int,
-    val note: String,
-)
-
-data class PendingSwitch(val item: SubscribeSource, val vod: Boolean)
-
-enum class ConfigMode { Vod, Tmdb, Live }
-
-enum class SubscribeMode { Vod, Live }
-
-const val SUBSCRIBE_SPLIT = "\t"
-
-fun sanitizeConfigText(value: String): String =
-    value.filterNot { it.isISOControl() }.trim()
-
-fun parseSubscribe(value: String): SubscribeSource {
-    val index = value.indexOf(SUBSCRIBE_SPLIT)
-    return if (index < 0) {
-        val cleaned = sanitizeConfigText(value)
-        SubscribeSource(cleaned, cleaned)
-    } else {
-        SubscribeSource(
-            sanitizeConfigText(value.substring(0, index)),
-            sanitizeConfigText(value.substring(index + SUBSCRIBE_SPLIT.length)),
-        )
-    }
-}
-
-@Immutable
-data class ConfigManageUiState(
-    val vodItems: List<String> = emptyList(),
-    val builtinSources: List<BuiltinSourceUi> = emptyList(),
-    val probeResults: Map<String, ProbeResultUi> = emptyMap(),
-    val probing: Set<String> = emptySet(),
-    val liveItems: List<String> = emptyList(),
-    val activeUrl: String = "",
-    val liveActiveUrl: String = "",
-    val liveFollow: Boolean = false,
-    val disabledUrls: Set<String> = emptySet(),
-    val selected: Set<String> = emptySet(),
-    val manageMode: Boolean = false,
-    val editTarget: SubscribeSource? = null,
-    val pendingSwitch: PendingSwitch? = null,
-    val toastEvent: String? = null,
-    val tmdb: ConfigTmdbState = ConfigTmdbState(
-        enabled = false,
-        posterStyle = TmdbPosterStyle.Fixed,
-        apiKey = "",
-        apiBase = "",
-        imageBase = "",
-    ),
-    val tmdbTesting: TmdbTest = TmdbTest.None,
-    val liveApiLineMode: Boolean = false,
-<<<<<<< Updated upstream
     /** 手动拖动排序记录（KV: source_order，VM 落定后回灌，mergedSources 派生消费）。 */
-=======
-    /** 手动排序记录（拖动落定后的 url 顺序），优先级高于自动排序 */
->>>>>>> Stashed changes
     val manualOrder: List<String> = emptyList(),
 ) {
     /** 点播 tab 单列表：builtin+订阅合并、手动排序优先，其余按自动规则（纯派生，desktop 无 builtin 时自然为订阅列表）。 */
@@ -172,7 +85,6 @@ fun mergeVodSources(
     activeUrl: String,
     disabledUrls: Set<String>,
     manualOrder: List<String> = emptyList(),
-<<<<<<< Updated upstream
 ): List<MergedSourceUi> {
     val merged = mergeVodSourcesAutomatic(builtinSources, vodItems, activeUrl, disabledUrls)
     if (manualOrder.isEmpty()) return merged
@@ -201,8 +113,6 @@ private fun mergeVodSourcesAutomatic(
     vodItems: List<String>,
     activeUrl: String,
     disabledUrls: Set<String>,
-=======
->>>>>>> Stashed changes
 ): List<MergedSourceUi> {
     val byUrl = builtinSources.associateBy { it.url }
     val subscribed = ArrayList<MergedSourceUi>(vodItems.size)
