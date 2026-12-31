@@ -430,24 +430,65 @@ object AppBootstrap {
 
     private const val KEY_BUILTIN_SEEDED = "builtin_sources_seeded"
 
+    // 首启默认加载源只给一次：用户主动删空所有源后不能再自动塞回去。
+    private const val KEY_DEFAULT_SOURCE_SEEDED = "default_source_seeded"
+
     private const val SUBSCRIBE_SPLIT = "\t"
 
-    // 首次启动且订阅列表为空时灌入内置源；只写一次 KV，不触碰 API_URL。
+    // 首次启动且订阅列表为空时灌入内置源，并给出一个默认加载源（写 API_URL）。
     // 在 scope(Dispatchers.IO) 的启动序列里、startInit 之前同步执行，保证配置加载前落盘。
+    // 两个标记分开判：老装机升级上来订阅列表已经灌过，但 API_URL 可能是空的，仍要给默认源。
     private fun seedBuiltinSourcesIfNeeded() {
-        if (KV.get(KEY_BUILTIN_SEEDED, false)) return
-        val existing = KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>())
-        if (existing.isNotEmpty()) {
-            KV.put(KEY_BUILTIN_SEEDED, true)
-            return
-        }
+        val seeded = KV.get(KEY_BUILTIN_SEEDED, false)
+        val defaultSeeded = KV.get(KEY_DEFAULT_SOURCE_SEEDED, false)
+        if (seeded && defaultSeeded) return
         val context = AppContextHolder.context() ?: return
         val sources = BuiltinSources.load(context)
         if (sources.isEmpty()) return
-        val seeded = ArrayList<String>(sources.size)
-        sources.forEach { seeded.add((it.name.ifEmpty { it.url }) + SUBSCRIBE_SPLIT + it.url) }
-        KV.put(KVKeys.SUBSCRIBE_LIST, seeded)
-        KV.put(KEY_BUILTIN_SEEDED, true)
+        if (!seeded) {
+            val existing = KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>())
+            if (existing.isEmpty()) {
+                val list = ArrayList<String>(sources.size)
+                sources.forEach { list.add((it.name.ifEmpty { it.url }) + SUBSCRIBE_SPLIT + it.url) }
+                KV.put(KVKeys.SUBSCRIBE_LIST, list)
+            }
+            KV.put(KEY_BUILTIN_SEEDED, true)
+        }
+        if (!defaultSeeded) seedDefaultSource(sources)
+    }
+
+    // 首启默认加载源：只有当前没有任何源时才写，用户已经选过的源一个字都不动。
+    // 走 ConfigRepository.switchVodSource 而不是裸 KV.put —— 它同时落历史、并在
+    // LIVE_API_URL 为空时保持「直播跟随点播」，这两件事首启后都要成立。
+    // 独立的一次性标记（不是复用 KEY_BUILTIN_SEEDED）：老装机升级上来同样要拿到默认源，
+    // 但用户自己删空所有源之后不能再偷偷塞回去。
+    private fun seedDefaultSource(sources: List<BuiltinSource>) {
+        if (KV.get(KEY_DEFAULT_SOURCE_SEEDED, false)) return
+        val pick = pickDefaultSource(sources, KV.get(KVKeys.API_URL, ""))
+        if (pick == null) {
+            KV.put(KEY_DEFAULT_SOURCE_SEEDED, true)
+            return
+        }
+        ConfigRepository.switchVodSource(pick.url)
+        subscriptionCidFlow.value = CurrentSubscription.cid()
+        KV.put(KEY_DEFAULT_SOURCE_SEEDED, true)
+        AppLog.i("echo-boot-default-source: " + pick.name + " " + pick.url)
+    }
+
+    // 默认源挑选（纯逻辑，单测 AppBootstrapFallbackTest）。
+    // 必须开箱能看到内容，所以排除三类：非 ok（拉不到）、加固 jar（加载被跳过）、
+    // 直连站为 0（首页空白）。排序口径与 rankFallbackCandidates 一致：
+    // usable_sites 降序 → sites 降序 → 延迟升序。
+    fun pickDefaultSource(builtin: List<BuiltinSource>, currentApiUrl: String): BuiltinSource? {
+        if (currentApiUrl.isNotEmpty()) return null
+        return builtin
+            .filter { it.status == "ok" && it.spiderGuard != true && (it.directSites ?: 1) > 0 }
+            .sortedWith(
+                compareByDescending<BuiltinSource> { it.usableSites ?: -1 }
+                    .thenByDescending { it.sites }
+                    .thenBy { it.latencyMs ?: Long.MAX_VALUE },
+            )
+            .firstOrNull()
     }
 
     private fun toast(msg: String?, long: Boolean = false) {

@@ -151,6 +151,10 @@ object KVKeys {
     // 失败会 SIGKILL 整个进程，所以只在真机实验时手工打开。
     const val GUARD_FAKE_PACKAGE = "guard_fake_package"
     const val GUARD_FAKE_PACKAGE_DEFAULT = false
+    // 试第几个候选包名（GuardFakePackage.CANDIDATES 下标）。换候选要重启 app，
+    // 所以单独一个键，方便脚本 adb 改完直接重开。
+    const val GUARD_FAKE_PACKAGE_INDEX = "guard_fake_package_index"
+    const val GUARD_FAKE_PACKAGE_INDEX_DEFAULT = 0
     const val TMDB_ENABLE = "tmdb_enable"
     const val TMDB_POSTER_STYLE = "tmdb_poster_style"
     const val TMDB_API_KEY = "tmdb_api_key"

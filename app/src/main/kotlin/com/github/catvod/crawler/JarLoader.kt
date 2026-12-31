@@ -116,6 +116,11 @@ class JarLoader {
         private set
 
     private fun load(key: String, file: File): Boolean {
+        // guardSkipped 是「本次装载」的结论，不是会话结论：SpiderLoader 在 load 返回后
+        // 读它挑错误文案，上一次碰到 guard jar 留下的 true 会把这次的普通失败也说成
+        // 「该源使用加固爬虫」。所以进函数就复位（早于任何提前 return），
+        // 只有本次真的拦下 guard jar 才置位。
+        guardSkipped = false
         if (Thread.interrupted()) return false
         if (!exists(file)) return false
         if (loaders.containsKey(key)) return true
@@ -186,12 +191,15 @@ class JarLoader {
     // 开关 GUARD_FAKE_PACKAGE 打开时，换成一个「包名是 guard 白名单候选」的
     // Application 替身（见 GuardFakePackage 的类注释：必须是 Application，不能是 ContextWrapper）。
     // 实验性：失败会 native SIGKILL 整个进程，默认关闭、且是一行回退（把开关关掉）。
+    // 候选包名由 GUARD_FAKE_PACKAGE_INDEX 选（默认第一个）：猜错就是进程被杀，
+    // 只能改 KV 重启再试下一个，所以下标要持久化。
     private fun initContext(): Context? {
         val real: Context? = AppContextHolder.context()
         if (!guardFakePackageEnabled()) return real
         val app = AppContextHolder.application() ?: return real
-        val fake = GuardFakePackage.wrap(app, GuardFakePackage.CANDIDATES.first())
-        AppLog.i("echo--jar-guard-fake-pkg: init ctx faked as " + fake.packageName)
+        val index = KV.get(KVKeys.GUARD_FAKE_PACKAGE_INDEX, KVKeys.GUARD_FAKE_PACKAGE_INDEX_DEFAULT)
+        val fake = GuardFakePackage.wrap(app, GuardFakePackage.candidateAt(index))
+        AppLog.i("echo--jar-guard-fake-pkg: init ctx faked as " + fake.packageName + " index=" + index)
         return fake
     }
 

@@ -1,5 +1,7 @@
 package com.github.catvod.crawler
 
+import com.github.avbox.osc.util.KV
+import com.github.avbox.shared.core.KeyValueStore
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -125,6 +127,37 @@ class JarLoaderGuardTest {
     fun guardSkipped_defaultsFalse() {
         // guardSkipped 是 SpiderLoader.jarLoadError 文案分支的输入，初值必须是 false
         assertFalse(loader.guardSkipped)
+    }
+
+    @Test
+    fun guardSkipped_isPerLoadNotSticky() {
+        // 防什么：guardSkipped 原本只在 clear() 里复位，会话内一旦碰到 guard jar 就一直是 true。
+        // SpiderLoader.loadJar 在 load 返回后读它挑错误文案，于是后面所有普通 jar 失败
+        // 都会被说成「该源使用加固爬虫，已跳过加载」—— 文案错，且掩盖真因。
+        KV.install(object : KeyValueStore {
+            private val values = LinkedHashMap<String, String>()
+            override fun encode(key: String, value: String): Boolean {
+                values[key] = value
+                return true
+            }
+
+            override fun decodeString(key: String): String? = values[key]
+
+            override fun containsKey(key: String): Boolean = values.containsKey(key)
+
+            override fun removeValueForKey(key: String) {
+                values.remove(key)
+            }
+
+            override fun allKeys(): Array<String>? = values.keys.toTypedArray()
+        })
+        val guarded = jar("sticky-guard.jar", "classes.dex" to dex("LoadNiMa"))
+        assertFalse(loader.load(guarded.absolutePath))
+        assertTrue("拦下 guard jar 后必须置位", loader.guardSkipped)
+
+        // 下一次装载：哪怕是个不存在的文件（最早的那个 return 分支），结论也要先清掉
+        assertFalse(loader.load(File(tmp.root, "missing.jar").absolutePath))
+        assertFalse("上一次的 guard 结论不得粘到这一次", loader.guardSkipped)
     }
 
     // ---- Amns 弹幕系列（fead4d5 加的 4 个特征；JsLoader 漏同步导致从 JS 入口放行的缺口已修）----

@@ -4,6 +4,7 @@ import com.github.avbox.osc.api.BuiltinSource
 import com.github.avbox.osc.bean.SourceBean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,8 +18,27 @@ import org.junit.Test
  */
 class AppBootstrapFallbackTest {
 
-    private fun source(url: String, status: String? = "ok", sites: Int = 0, usable: Int? = null, name: String = "") =
-        BuiltinSource(name = name, url = url, kind = "vod", sites = sites, mirror = null, status = status, usableSites = usable)
+    private fun source(
+        url: String,
+        status: String? = "ok",
+        sites: Int = 0,
+        usable: Int? = null,
+        name: String = "",
+        guard: Boolean? = false,
+        direct: Int? = null,
+        latency: Long? = null,
+    ) = BuiltinSource(
+        name = name,
+        url = url,
+        kind = "vod",
+        sites = sites,
+        mirror = null,
+        status = status,
+        usableSites = usable,
+        spiderGuard = guard,
+        directSites = direct,
+        latencyMs = latency,
+    )
 
     // ---- hasDirectSites：type 0/1 直连，3 仅 spider ----
 
@@ -110,5 +130,81 @@ class AppBootstrapFallbackTest {
     @Test
     fun pick_emptyInputs_returnEmpty() {
         assertEquals("", AppBootstrap.pickFallback(emptyList(), emptyList(), bad = "", excluded = emptyList()))
+    }
+
+    // ---- pickDefaultSource：首启默认加载源 ----
+
+    @Test
+    fun defaultSource_picksHighestUsable() {
+        val builtin = listOf(
+            source("u:small", sites = 20, usable = 20, direct = 5),
+            source("u:big", sites = 900, usable = 900, direct = 100),
+            source("u:mid", sites = 300, usable = 300, direct = 30),
+        )
+        assertEquals("u:big", AppBootstrap.pickDefaultSource(builtin, "")?.url)
+    }
+
+    @Test
+    fun defaultSource_skipsGuardJarSources() {
+        // 加固 jar 会被跳过加载，直连站之外全不可用 —— 不能拿它当开箱默认源
+        val builtin = listOf(
+            source("u:guarded", sites = 9999, usable = 9999, direct = 999, guard = true),
+            source("u:plain", sites = 10, usable = 10, direct = 3),
+        )
+        assertEquals("u:plain", AppBootstrap.pickDefaultSource(builtin, "")?.url)
+    }
+
+    @Test
+    fun defaultSource_skipsNonOkStatus() {
+        val builtin = listOf(
+            source("u:dead", status = "fail", sites = 9999, usable = 9999, direct = 999),
+            source("u:low", status = "low", sites = 8888, usable = 8888, direct = 888),
+            source("u:ok", status = "ok", sites = 10, usable = 10, direct = 3),
+        )
+        assertEquals("u:ok", AppBootstrap.pickDefaultSource(builtin, "")?.url)
+    }
+
+    @Test
+    fun defaultSource_skipsZeroDirectSites() {
+        // 直连站 0 = 全靠 spider，jar 一挂首页就空白
+        val builtin = listOf(
+            source("u:nodirect", sites = 9999, usable = 9999, direct = 0),
+            source("u:ok", sites = 10, usable = 10, direct = 3),
+        )
+        assertEquals("u:ok", AppBootstrap.pickDefaultSource(builtin, "")?.url)
+    }
+
+    @Test
+    fun defaultSource_unknownDirectSites_isNotExcluded() {
+        // direct_sites 缺省（null）= 探活没测出来，不等于 0，不能当坏源排掉
+        val builtin = listOf(source("u:unknown", sites = 500, usable = 500, direct = null))
+        assertEquals("u:unknown", AppBootstrap.pickDefaultSource(builtin, "")?.url)
+    }
+
+    @Test
+    fun defaultSource_breaksTieByLatency() {
+        val builtin = listOf(
+            source("u:slow", sites = 100, usable = 100, direct = 10, latency = 5000),
+            source("u:fast", sites = 100, usable = 100, direct = 10, latency = 800),
+        )
+        assertEquals("u:fast", AppBootstrap.pickDefaultSource(builtin, "")?.url)
+    }
+
+    @Test
+    fun defaultSource_neverOverwritesExistingApiUrl() {
+        // 用户已经选过源：一个字节都不能动
+        val builtin = listOf(source("u:big", sites = 900, usable = 900, direct = 100))
+        assertNull(AppBootstrap.pickDefaultSource(builtin, "u:user-chosen"))
+    }
+
+    @Test
+    fun defaultSource_noEligibleCandidate_returnsNull() {
+        val builtin = listOf(
+            source("u:guarded", guard = true, sites = 9, usable = 9, direct = 9),
+            source("u:dead", status = "fail", sites = 9, usable = 9, direct = 9),
+            source("u:nodirect", sites = 9, usable = 9, direct = 0),
+        )
+        assertNull(AppBootstrap.pickDefaultSource(builtin, ""))
+        assertNull(AppBootstrap.pickDefaultSource(emptyList(), ""))
     }
 }

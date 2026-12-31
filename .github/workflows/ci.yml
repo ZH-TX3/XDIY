@@ -49,6 +49,8 @@ jobs:
             --tests "*JarLoaderGuardTest" \
             --tests "*SpiderLoaderProtectTest" \
             --tests "*AppBootstrapFallbackTest" \
+            --tests "*GuardExperimentTest" \
+            --tests "*GuardFakePackageTest" \
             -PbuildPython="$(which python)" \
             --console=plain --no-daemon
 

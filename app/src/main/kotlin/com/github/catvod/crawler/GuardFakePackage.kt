@@ -1,7 +1,10 @@
 package com.github.catvod.crawler
 
 import android.app.Application
+import android.content.ContentResolver
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.content.res.Resources
 
@@ -17,8 +20,12 @@ import android.content.res.Resources
  * 也就是它把入参直接当 Application 用（还要 iput 到 Init 的 Application 字段，
  * 后续 DexNative.getLoader 用的是这个字段）。ContextWrapper 不是 Application，
  * 会在这一行抛 ClassCastException，根本走不到 native 校验。
- * 所以替身必须继承 Application，只覆写 getPackageName() / getPackageManager()
- * 等少数几个与包名相关的方法，其余一律委托给真 Application。
+ * 所以替身必须继承 Application，覆写与包名/安装信息相关的方法，其余一律委托给真 Application。
+ *
+ * 为什么必须逐个 override 而不是只改 getPackageName：
+ * new 出来的 Application 没走过 attachBaseContext，mBase 是 null。ContextWrapper 上
+ * 任何没被覆写的方法都会走 mBase.xxx 而 NPE —— 那是 Java 层异常，看起来像「伪包名无效」，
+ * 会把实验结论带偏。所以凡是 guard 侧可能碰到的入口都要显式转发给 delegate。
  *
  * 注意：这里只改「java 层看到的包名」，拿不到真正的白名单（白名单常量在 .so 的
  * .mytext 段，是 OLLVM datadiv 加密字符串，运行时才解码）。因此候选包名靠试。
@@ -34,6 +41,9 @@ object GuardFakePackage {
         "com.tvbox.one",
         "com.github.catvod.tvbox",
     )
+
+    /** 越界/负数一律回落到第一个候选，避免实验开关传了脏值就整体失效。 */
+    fun candidateAt(index: Int): String = CANDIDATES.getOrElse(index) { CANDIDATES.first() }
 
     /**
      * 造一个「包名是 fakePackage」的 Application 替身。
@@ -52,7 +62,26 @@ object GuardFakePackage {
 
         override fun getPackageName(): String = fakePackage
 
+        // API 29+ 上 getPackageName 的同类方法，guard 侧也可能用它做包名比对
+        override fun getOpPackageName(): String = fakePackage
+
         override fun getApplicationContext(): Context = this
+
+        override fun getBaseContext(): Context = delegate
+
+        // guard 常走 pm.getPackageInfo(ctx.getPackageName(), ...) 这条路：
+        // 包名改对了但 applicationInfo.packageName 还是真的，两边不一致会被判出来
+        override fun getApplicationInfo(): ApplicationInfo {
+            val info = ApplicationInfo(delegate.applicationInfo)
+            info.packageName = fakePackage
+            return info
+        }
+
+        override fun getPackageManager(): PackageManager = delegate.packageManager
+
+        override fun getSystemService(name: String): Any? = delegate.getSystemService(name)
+
+        override fun getContentResolver(): ContentResolver = delegate.contentResolver
 
         override fun getResources(): Resources = delegate.resources
 
