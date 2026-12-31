@@ -107,7 +107,6 @@ object KVKeys {
     const val DANMU_API_USE_DEFAULT = "danmu_api_use_default"
     const val SOURCE_NAME_CACHE = "source_name_cache"
     const val SUBSCRIBE_LIST = "subscribe_list"
-    const val SOURCE_ORDER = "source_order"
     const val LIVE_SUBSCRIBE_LIST = "live_subscribe_list"
     // 点播源手动排序：按用户拖动后的展示顺序存 url 列表（局部覆盖自动排序）
     const val SOURCE_ORDER = "source_order"
