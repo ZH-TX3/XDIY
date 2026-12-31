@@ -30,8 +30,8 @@ import com.github.avbox.osc.ui.page.SubscribeMode
 import com.github.avbox.osc.ui.page.SubscribeSource
 import com.github.avbox.osc.ui.page.TmdbPosterStyle
 import com.github.avbox.osc.ui.page.TmdbTest
-import com.github.avbox.osc.ui.page.parseSubscribe
 import com.github.avbox.osc.ui.page.manualOrderOf
+import com.github.avbox.osc.ui.page.parseSubscribe
 import com.github.avbox.osc.ui.page.resolveManualOrder
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -112,7 +112,7 @@ internal fun DesktopConfigManagePage(
             manageMode = manageMode,
             selected = selected,
             editTarget = editTarget,
-            manualOrder = manualOrderOf(emptyList()),
+            manualOrder = manualOrderOf(),
             tmdb = ConfigTmdbState(
                 enabled = false,
                 posterStyle = TmdbPosterStyle.Fixed,
@@ -205,15 +205,11 @@ internal fun DesktopConfigManagePage(
                     }
                 }
             },
-            moveSource = { url, toIndex ->
-                // 与 Android 侧同一持久化键：手动排序写 KV，manualOrderVersion 触发展示重建
-                val visible = DesktopConfigStore.subscribes().map { parseSubscribe(it).url }
-                val next = resolveManualOrder(visible, url, toIndex)
+            moveSource = { url, toIndex, visibleUrls ->
+                val next = resolveManualOrder(visibleUrls, url, toIndex)
                 KV.put(KVKeys.SOURCE_ORDER, ArrayList(next))
                 manualOrderVersion++
             },
-            probeAll = {},
-            probeOne = {},
             tmdb = ConfigTmdbActions(
                 setEnabled = { enabled ->
                     KV.put(KVKeys.TMDB_ENABLE, enabled)

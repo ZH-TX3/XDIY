@@ -2,6 +2,7 @@ package com.github.avbox.osc.ui.page
 
 import com.github.avbox.osc.data.settings.InMemoryKeyValueStore
 import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -109,6 +110,7 @@ class VodSourceOrderTest {
             resolveManualOrder(listOf("https://a", "https://b", "https://c"), "https://a", 99),
         )
         // url 不在可见列表 → 维持 KV 现值（manualOrderOf）
+        KV.put(KVKeys.SOURCE_ORDER, ArrayList(listOf("https://keep")))
         assertEquals(
             listOf("https://keep"),
             resolveManualOrder(listOf("https://a"), "https://ghost", 0),

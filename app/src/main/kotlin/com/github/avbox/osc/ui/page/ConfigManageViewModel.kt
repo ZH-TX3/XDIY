@@ -54,8 +54,6 @@ class ConfigManageViewModel(
     val probeResults = _probeResults.asStateFlow()
     private val _probing = MutableStateFlow(emptySet<String>())
     val probing = _probing.asStateFlow()
-    private val _manualOrder = MutableStateFlow<List<String>>(KV.get(KVKeys.SOURCE_ORDER, ArrayList<String>()))
-    val manualOrder = _manualOrder.asStateFlow()
     private val _liveItems = MutableStateFlow(loadSubscribes(SubscribeMode.Live))
     val liveItems = _liveItems.asStateFlow()
     private val _activeUrl = MutableStateFlow(KV.get(KVKeys.API_URL, ""))
@@ -76,7 +74,7 @@ class ConfigManageViewModel(
     val pendingSwitch = _pendingSwitch.asStateFlow()
     private val _toastEvent = MutableStateFlow<String?>(null)
     val toastEvent = _toastEvent.asStateFlow()
-    private val _manualOrder = MutableStateFlow(loadManualOrder())
+    private val _manualOrder = MutableStateFlow(manualOrderOf())
     val manualOrder = _manualOrder.asStateFlow()
     private val tmdbState = MutableStateFlow(
         ConfigTmdbState(
@@ -270,26 +268,6 @@ class ConfigManageViewModel(
         onModeChanged()
     }
 
-    private fun loadManualOrder(): List<String> = manualOrderOf(emptyList())
-
-    /**
-     * 拖动落定：把 url 挪到可见列表第 toIndex 位，重建 manualOrder、写 KV、重建展示顺序。
-     * 可见顺序 = 当前 mergedSources（含激活源钉顶），落定语义与用户所见严格一致。
-     */
-    fun moveSource(url: String, toIndex: Int) {
-        val next = resolveManualOrder(mergedSources().map { it.url }, url, toIndex)
-        KV.put(KVKeys.SOURCE_ORDER, ArrayList(next))
-        _manualOrder.value = next
-    }
-
-    private fun mergedSources(): List<MergedSourceUi> = mergeVodSources(
-        _builtinSources.value,
-        _vodItems.value,
-        _activeUrl.value,
-        _disabledUrls.value,
-        _manualOrder.value,
-    )
-
     fun toggleSelected(value: String) {
         val cur = _selected.value
         setSelected(if (value in cur) cur - value else cur + value)
@@ -423,9 +401,13 @@ class ConfigManageViewModel(
         return existed
     }
 
-    /** 拖动落定：经 shared 层纯函数算新顺序，持久化 + 回灌状态（单次落盘，非循环写）。 */
+    /**
+     * 拖动落定：按松手时的可见顺序重建 manualOrder，单次落盘并回灌状态。
+     * 顺序未变化时不写 KV，避免无意义落盘。
+     */
     fun moveSource(url: String, toIndex: Int, visibleUrls: List<String>) {
         val newOrder = resolveManualOrder(visibleUrls, url, toIndex)
+        if (newOrder == _manualOrder.value) return
         KV.put(KVKeys.SOURCE_ORDER, ArrayList(newOrder))
         _manualOrder.value = newOrder
     }

@@ -69,10 +69,9 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
             commitEdit = { vod, target, name, url -> vm.commitEdit(vod, target, name, url) },
             addBuiltin = { vm.addBuiltin(it) },
             importAllBuiltin = { vm.importAllBuiltin() },
-            moveSource = { url, toIndex -> vm.moveSource(url, toIndex) },
+            moveSource = { url, toIndex, visibleUrls -> vm.moveSource(url, toIndex, visibleUrls) },
             probeOne = { vm.probeOne(it) },
             probeAll = { vm.probeAll() },
-            moveSource = { url, toIndex, visibleUrls -> vm.moveSource(url, toIndex, visibleUrls) },
             tmdb = remember(vm) { vm.tmdbActions() },
             pickLocalFile = { onPicked ->
                 (context as? ConfigManageActivity)?.launchLocalConfig { pickedName, pickedApi ->
