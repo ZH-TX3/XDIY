@@ -14,8 +14,10 @@ uv run tools/bump_version.py --build   # bump 完直接跑 assembleDebug
 例：46 / 1.4.2-diy → 47 / 1.4.3-diy。
 
 ## 构建命令
+**⛔ 本地禁止跑 gradle 构建/测试（会把机器卡死）。一切编译验证和 APK 产出走 GitHub CI：push 后 `gh run watch`，APK 用 `gh run download` / `gh release download` 拿。**
+唯一例外：单模块 Kotlin 编译检查（`:shared:ui:compileDebugKotlinAndroid` 或 `:app:compileDebugKotlin`）可以本地跑，内存占用小。
 ```
-./gradlew :app:assembleDebug -PbuildPython="C:/Users/陈强/AppData/Roaming/uv/python/cpython-3.10-windows-x86_64-none/python.exe" --console=plain
+./gradlew :app:assembleDebug ...   # ← 不要在本地跑
 ```
 - 必须带上 `-PbuildPython`（`:pyramid` 模块 chaquopy 要 Python 3.10，用 uv 装的那个）。
 - **签名**：`gradle.properties` 不含签名（要公开）；本地构建必须让 gradle 读到签名，否则 APK 掉回 debug key、装机报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。两种方式：
