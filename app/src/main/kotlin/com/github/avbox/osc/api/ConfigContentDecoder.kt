@@ -137,6 +137,12 @@ object ConfigContentDecoder {
         if (parsedJsonObjectOrNull(stripped)) return stripped
         val repaired = escapeRawControlCharsInStrings(stripped)
         if (parsedJsonObjectOrNull(repaired)) return repaired
+        // 控制字符修复 + \' 剥离的合成修复（fenghe 2423 真样本：ext 嵌套串同时有裸 \n 与 \'，
+        // 两个独立修复各自通过不了，串起来才严格解析通过）
+        val both = singleQuotedStringsToDouble(repaired)
+        if (both !== repaired && parsedJsonObjectOrNull(both)) return both
+        val repaired2 = escapeRawControlCharsInStrings(singleQuotedStringsToDouble(stripped))
+        if (repaired2 !== stripped && parsedJsonObjectOrNull(repaired2)) return repaired2
         val singleQuoted = singleQuotedStringsToDouble(repaired)
         if (singleQuoted !== repaired && parsedJsonObjectOrNull(singleQuoted)) return singleQuoted
         return input
@@ -186,6 +192,17 @@ object ConfigContentDecoder {
         // 解出的明文同样过「严格 JsonObject（注释剥离兜底）」门槛（15.bin 真实解出带 // 注释的配置）。
         if (!imageMagic && text.trimStart().startsWith(FORMAT_2423_HEAD)) {
             acceptDecode(decode2423(text), acceptConfigOnly || depth > 0)?.let { return it }
+            // 2423 直解被拒后做合成修复再试（fenghe 真样本：ext 嵌套串内裸 \n + \' 双毒，只修一个仍非严格 JSON）
+            decode2423(text)?.let { plain ->
+                val repaired = escapeRawControlCharsInStrings(plain)
+                if (repaired !== plain) {
+                    acceptDecode(repaired, acceptConfigOnly || depth > 0)?.let { return it }
+                }
+                val both = singleQuotedStringsToDouble(repaired)
+                if (both !== repaired) {
+                    acceptDecode(both, acceptConfigOnly || depth > 0)?.let { return it }
+                }
+            }
             AppLog.d(LOG_TAG, "2423 decrypt fail/rejected depth=$depth inputLen=${text.length}")
         }
         val minLength = if (imageMagic) MIN_IMAGE_BASE64_RUN else MIN_TEXT_BASE64_RUN
@@ -297,6 +314,8 @@ object ConfigContentDecoder {
     /**
      * 解码 2423 格式：`2423` + `2324` + hex(AES-128-CBC 密文) + 末尾 26 位 hex。
      * 全串 hex 解码后的小写文本以 `$#key#$` 开头，末 13 位为 iv；key/iv 均右补 '0' 到 16 位。
+     * 空密钥变体（zengchaoqun ds/movies.txt 真样本：meta 只有 "$##$"）解出的 key 为空串，
+     * rightPadding 空串得 16 个 '0'，密钥即全 0 —— AES.CBC 正常解出配置。
      */
     fun decode2423(input: String): String? {
         val compact = stripBom(input).trim { it <= ' ' }.replace(Regex("\\s+"), "")
@@ -311,7 +330,9 @@ object ConfigContentDecoder {
             val meta = String(AES.toBytes(compact), Charset.defaultCharset()).lowercase(Locale.getDefault())
             val keyStart = meta.indexOf("\$#")
             val keyEnd = meta.indexOf("#\$")
-            if (keyStart < 0 || keyEnd <= keyStart + 2 || meta.length < FORMAT_2423_IV_LEN) return null
+            // 空密钥变体（zengchaoqun ds/movies.txt 真样本：meta 只有 "$##$"，key/iv 全 0 也能解）：
+            // 原条件 keyEnd <= keyStart + 2 会把它拒掉；只要求两端标记都存在。
+            if (keyStart < 0 || keyEnd < 0 || meta.length < FORMAT_2423_IV_LEN) return null
             val key = AES.rightPadding(meta.substring(keyStart + 2, keyEnd), "0", 16)
             val iv = AES.rightPadding(meta.substring(meta.length - FORMAT_2423_IV_LEN), "0", 16)
             AES.CBC(data, key, iv)
@@ -346,8 +367,17 @@ object ConfigContentDecoder {
                     escaped = false
                     sb.append(c)
                 } else if (c == '\\') {
-                    escaped = true
-                    sb.append(c)
+                    // 双引号串里的 \' 是 fastjson 宽松转义（fenghe 2423 真样本毒点：href=\\'&&…），严格 JSON 拒解；
+                    // 剥掉反斜杠后 \ -> ' 与 fastjson 语义一致。\\'（转义反斜杠+字面单引号）走正常路径不受影响。
+                    if (quote == '"' && i + 1 < n && input[i + 1] == '\'') {
+                        sb.append('\'')
+                        i++
+                    } else {
+                        escaped = true
+                        sb.append(c)
+                    }
+                    i++
+                    continue
                 } else if (c == quote) {
                     quote = ' '
                     sb.append(c)

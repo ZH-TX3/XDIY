@@ -69,6 +69,7 @@ fun ConfigManageScreenHost(onNavigateBack: () -> Unit) {
             commitEdit = { vod, target, name, url -> vm.commitEdit(vod, target, name, url) },
             addBuiltin = { vm.addBuiltin(it) },
             importAllBuiltin = { vm.importAllBuiltin() },
+            moveSource = { url, toIndex -> vm.moveSource(url, toIndex) },
             probeOne = { vm.probeOne(it) },
             probeAll = { vm.probeAll() },
             moveSource = { url, toIndex, visibleUrls -> vm.moveSource(url, toIndex, visibleUrls) },

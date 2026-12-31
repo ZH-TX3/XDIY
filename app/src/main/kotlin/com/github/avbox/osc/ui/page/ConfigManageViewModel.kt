@@ -76,6 +76,8 @@ class ConfigManageViewModel(
     val pendingSwitch = _pendingSwitch.asStateFlow()
     private val _toastEvent = MutableStateFlow<String?>(null)
     val toastEvent = _toastEvent.asStateFlow()
+    private val _manualOrder = MutableStateFlow(loadManualOrder())
+    val manualOrder = _manualOrder.asStateFlow()
     private val tmdbState = MutableStateFlow(
         ConfigTmdbState(
             enabled = TmdbImages.isEnabled(),
@@ -267,6 +269,26 @@ class ConfigManageViewModel(
     fun exitManageMode() {
         onModeChanged()
     }
+
+    private fun loadManualOrder(): List<String> = manualOrderOf(emptyList())
+
+    /**
+     * 拖动落定：把 url 挪到可见列表第 toIndex 位，重建 manualOrder、写 KV、重建展示顺序。
+     * 可见顺序 = 当前 mergedSources（含激活源钉顶），落定语义与用户所见严格一致。
+     */
+    fun moveSource(url: String, toIndex: Int) {
+        val next = resolveManualOrder(mergedSources().map { it.url }, url, toIndex)
+        KV.put(KVKeys.SOURCE_ORDER, ArrayList(next))
+        _manualOrder.value = next
+    }
+
+    private fun mergedSources(): List<MergedSourceUi> = mergeVodSources(
+        _builtinSources.value,
+        _vodItems.value,
+        _activeUrl.value,
+        _disabledUrls.value,
+        _manualOrder.value,
+    )
 
     fun toggleSelected(value: String) {
         val cur = _selected.value

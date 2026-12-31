@@ -109,6 +109,8 @@ object KVKeys {
     const val SUBSCRIBE_LIST = "subscribe_list"
     const val SOURCE_ORDER = "source_order"
     const val LIVE_SUBSCRIBE_LIST = "live_subscribe_list"
+    // 点播源手动排序：按用户拖动后的展示顺序存 url 列表（局部覆盖自动排序）
+    const val SOURCE_ORDER = "source_order"
     const val THEME_SOURCE = "theme_source"
     const val THEME_MODE = "theme_mode"
     const val THEME_SEED = "theme_seed"

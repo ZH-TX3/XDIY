@@ -45,6 +45,10 @@ jobs:
             --tests "*SourceProbeTest" \
             --tests "*DanmuSettingsStoreTest" \
             --tests "*BootGuardTest" \
+            --tests "*VodSourceOrderTest" \
+            --tests "*JarLoaderGuardTest" \
+            --tests "*SpiderLoaderProtectTest" \
+            --tests "*AppBootstrapFallbackTest" \
             -PbuildPython="$(which python)" \
             --console=plain --no-daemon
 

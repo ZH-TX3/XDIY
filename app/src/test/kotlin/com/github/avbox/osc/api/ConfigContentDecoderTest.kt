@@ -649,4 +649,59 @@ class ConfigContentDecoderTest {
     fun decode_singleLayer2423Unchanged() {
         assertEquals(configJson, ConfigContentDecoder.decode(sample2423(configJson)))
     }
+
+    // ---- 真源实测回归（2026-12-30 扫描） ----
+
+    @Test
+    fun decode2423_emptyKeyMetaZeroPadded() {
+        // zengchaoqun0625/movies ds/movies.txt 真样本：meta 只有 "$##$"（keyStart+2 == keyEnd），
+        // key/iv 全 0 也解得出配置。原条件 keyEnd <= keyStart + 2 会拒掉。
+        val cipherBytes = aesCbcEncrypt(configJson, "0000000000000000", "0000000000000")
+        val metaPrefix = "\$##\$".toByteArray(Charsets.US_ASCII)
+        val metaTail = "0000000000000".toByteArray(Charsets.US_ASCII)
+        val sample = hex(metaPrefix) + hex(cipherBytes) + hex(metaTail)
+        assertEquals(configJson, ConfigContentDecoder.decode2423(sample))
+    }
+
+    @Test
+    fun normalize_repairsBackslashQuoteInsideDoubleQuotedString() {
+        // fenghe 2423 真样本毒点：ext 嵌套串里 href=\\\'&&… 的 \' 是 fastjson 宽松转义，严格 JSON 拒解。
+        // 修复语义：双引号串内 \' → '（与 fastjson 一致）；\\' 不受影响。
+        val broken = "{\"sites\":[{\"key\":\"a\",\"ext\":\"{\\\"播放链接\\\":\\\"href=\\\\'&&\\\\'\\\"}\"}]}"
+        val normalized = ConfigContentDecoder.normalize(broken)
+        val parsed = JsonParser.parseString(normalized).asJsonObject
+        val ext = parsed.get("sites").asJsonArray.get(0).asJsonObject.get("ext").asString
+        assertTrue(ext.contains("href='&&'"))
+        assertFalse(ext.contains("\\'"))
+    }
+
+    @Test
+    fun normalize_keepsEscapedBackslashBeforeQuote() {
+        // \\'（转义反斜杠 + 字面单引号）不是宽松转义，必须保留反斜杠
+        val input = "{\"desc\":\"back\\\\\\\\slash\\\\'quote\",\"sites\":[]}"
+        val normalized = ConfigContentDecoder.normalize(input)
+        val parsed = JsonParser.parseString(normalized).asJsonObject
+        assertEquals("back\\slash\\'quote", parsed.get("desc").asString)
+    }
+
+    @Test
+    fun normalize_repairsRawControlsPlusBackslashQuoteCombined() {
+        // fenghe 全形状：裸 \n 与 \' 同时存在，任一单修都过不了，合成修复才能严格解析
+        val broken = "{\n\"sites\":[\n{\"key\":\"a\",\"ext\":\"{\\\"链接\\\":\\\"href=\\\\'&&\\\\'\\\",\\n\\\"标题\\\":\\\"t\\\"}\",\"api\":\"https://a/b\"},\n],\n}"
+        val normalized = ConfigContentDecoder.normalize(broken)
+        val parsed = JsonParser.parseString(normalized).asJsonObject
+        val site = parsed.get("sites").asJsonArray.get(0).asJsonObject
+        assertTrue(site.get("ext").asString.contains("href='&&'"))
+        assertTrue(site.get("ext").asString.contains("\n"))
+        assertEquals("https://a/b", site.get("api").asString)
+    }
+
+    @Test
+    fun decode_2423WithRawControlsAndBackslashQuoteInside() {
+        // 2423 解出带裸控制字符 + \' 的明文：直解分支里的合成修复兜底（fenghe 端到端形状）
+        val plain = "{\n\"sites\":[\n{\"key\":\"a\",\"ext\":\"{\\\"链接\\\":\\\"href=\\\\'&&\\\\'\\\"}\",\"api\":\"https://a/b\"},\n],\n}"
+        val sample = sample2423(plain)
+        val result = ConfigContentDecoder.decode(sample)
+        assertTrue(result != null && JsonParser.parseString(result).asJsonObject.has("sites"))
+    }
 }
