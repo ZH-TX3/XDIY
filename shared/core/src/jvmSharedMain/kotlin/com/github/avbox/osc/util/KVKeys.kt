@@ -146,6 +146,11 @@ object KVKeys {
     const val DESKTOP_SUBTITLE_POS = "desktop_subtitle_pos"
 
     const val DESKTOP_LOG_LEVEL = "desktop_log_level"
+    // guard 伪包名实验开关（默认关）：打开后 JarLoader 会用 Application 替身把
+    // Init.init(Context) 看到的包名伪造成 guard 白名单候选，让加固 spider jar 能加载。
+    // 失败会 SIGKILL 整个进程，所以只在真机实验时手工打开。
+    const val GUARD_FAKE_PACKAGE = "guard_fake_package"
+    const val GUARD_FAKE_PACKAGE_DEFAULT = false
     const val TMDB_ENABLE = "tmdb_enable"
     const val TMDB_POSTER_STYLE = "tmdb_poster_style"
     const val TMDB_API_KEY = "tmdb_api_key"

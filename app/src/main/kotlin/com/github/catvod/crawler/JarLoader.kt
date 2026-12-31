@@ -15,6 +15,8 @@ import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.BootGuard
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.MD5
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.RegexUtils
 import com.github.avbox.osc.util.SpiderInitWatch
 import com.github.avbox.osc.util.net.Http
@@ -124,7 +126,9 @@ class JarLoader {
         }
         // 所有 key（主 jar / per-site jar / live jar）一律过 guard 检测，加载前拦截，
         // 避免 Init.init() 里 guard 包名校验失败 Process.sendSignal(SIG 9) 直接杀进程。
-        if (isGuardJar(file)) {
+        // 例外：GUARD_FAKE_PACKAGE 实验开关打开时放行——否则实验路径永远到不了 native
+        // 校验（这段就是拦截点）。关掉开关立刻回到原行为。
+        if (isGuardJar(file) && !guardFakePackageEnabled()) {
             guardSkipped = true
             AppLog.i("echo--jar-guard-skip: " + file.absolutePath)
             return false
@@ -173,6 +177,24 @@ class JarLoader {
     // 后续 load 直接拒绝（坏 init 大概率还会再卡，别反复试）。
     // 注意：ClassNotFoundException（jar 没有 Init 类，大多数正常 jar 如此）和
     // invoke 阶段的普通异常保持原有容忍语义——只记日志，不拉黑、不失败。
+    // guard 伪包名实验开关。读 KV，默认 false。关掉即原行为（guard jar 全部跳过）。
+    private fun guardFakePackageEnabled(): Boolean =
+        KV.get(KVKeys.GUARD_FAKE_PACKAGE, KVKeys.GUARD_FAKE_PACKAGE_DEFAULT)
+
+    // 传给 jar Init.init(Context) 的 context。
+    // 默认就是 AppContextHolder.context()（原行为，一字不改）。
+    // 开关 GUARD_FAKE_PACKAGE 打开时，换成一个「包名是 guard 白名单候选」的
+    // Application 替身（见 GuardFakePackage 的类注释：必须是 Application，不能是 ContextWrapper）。
+    // 实验性：失败会 native SIGKILL 整个进程，默认关闭、且是一行回退（把开关关掉）。
+    private fun initContext(): Context {
+        val real = AppContextHolder.context()
+        if (!guardFakePackageEnabled()) return real
+        val app = AppContextHolder.application() ?: return real
+        val fake = GuardFakePackage.wrap(app, GuardFakePackage.CANDIDATES.first())
+        AppLog.i("echo--jar-guard-fake-pkg: init ctx faked as " + fake.packageName)
+        return fake
+    }
+
     private fun invokeInit(loader: DexClassLoader) {
         try {
             val clz = loader.loadClass("com.github.catvod.spider.Init")
@@ -182,7 +204,7 @@ class JarLoader {
             var initError: Throwable? = null
             val worker = Thread {
                 try {
-                    method.invoke(null, AppContextHolder.context())
+                    method.invoke(null, initContext())
                 } catch (th: Throwable) {
                     initError = th
                 }
