@@ -548,8 +548,8 @@ class PlayUrlResolver(private val host: Host) {
             val source = host.sourceBean()
             if (source != null && source.type == 3) {
                 val sp = ApiQueries.csp(source)
-                if (sp != null && SpiderReaper.track(sp) { sp.manualVideoCheck() }) {
-                    return SpiderReaper.track(sp) { sp.isVideoFormat(url) }
+                if (sp != null && SpiderReaper.track(sp, false) { sp.manualVideoCheck() }) {
+                    return SpiderReaper.track(sp, false) { sp.isVideoFormat(url) }
                 }
             }
             VideoParseRuler.checkIsVideoForParse(requireNotNull(webUrl), url)

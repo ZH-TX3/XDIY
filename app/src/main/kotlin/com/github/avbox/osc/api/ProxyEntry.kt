@@ -43,7 +43,7 @@ class ProxyEntry(private val owner: ApiConfig, private val spiderLoader: SpiderL
 
                 var result: Array<Any?>? = null
                 try {
-                    result = SpiderReaper.track(spider) { spider.proxy(param) }
+                    result = SpiderReaper.track<Array<Any?>?>(spider, null) { spider.proxy(param) }
                 } catch (th: Throwable) {
                     AppLog.e("echo-proxy-route: spider.proxy error, fallback | " + th)
                 }

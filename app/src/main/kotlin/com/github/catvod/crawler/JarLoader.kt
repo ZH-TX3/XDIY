@@ -163,31 +163,9 @@ class JarLoader {
         }
     }
 
-    // 加固（Guard）爬虫 jar：内含 *.guard 加密载荷 + native loader，Init.init() 会校验宿主包名，
-    // 包名不在白名单时直接 Process.killProcess(SIG 9)。我们还没做绕过，先识别并跳过，避免整个 app 被杀。
-    // internal（非 private）只为单测 JarLoaderGuardTest 直接造 zip 验判定；宿主无其他调用方。
-    internal fun isGuardJar(file: File): Boolean {
-        return try {
-            ZipFile(file).use { zip ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (entry.name.endsWith(".guard")) return true
-                    if (entry.name == "classes.dex") {
-                        val text = String(zip.getInputStream(entry).readBytes(), Charsets.ISO_8859_1)
-                        if (text.contains("BaseSpiderGuard") || text.contains("Lcom/github/catvod/spider/DexNative;") || text.contains("LoadNiMa")) return true
-                        // 嗷呜弹幕 Amns 系列 native loader：Init.init() 从 assets 释放 .so 并 System.load，
-                        // 其防移植校验会直接结束进程（vivo exit-info: reason=UNKNOWN），换源预热加载该 jar 即闪退。
-                        if (text.contains("Lcom/github/catvod/spider/NativeAmns;") || text.contains("aowunnn.amns") || text.contains("awdm-") || text.contains(".aowuc")) return true
-                    }
-                }
-                false
-            }
-        } catch (th: Throwable) {
-            AppLog.e("JarLoader", th)
-            false
-        }
-    }
+    // 加固（Guard）爬虫 jar 判定：委托共享 GuardJarDetector（JsLoader 同款）。
+    // internal 只为单测 JarLoaderGuardTest 直接造 zip 验判定；宿主无其他调用方。
+    internal fun isGuardJar(file: File): Boolean = GuardJarDetector.isGuardJar(file)
 
     // InvokeInit 的超时保护：jar 的 Init.init() 若死循环/长时间阻塞（网络、恶意逻辑），
     // 会占死调用线程（jarLoadExecutor 单线程 / WarmQueue item），拖死整个加载链。

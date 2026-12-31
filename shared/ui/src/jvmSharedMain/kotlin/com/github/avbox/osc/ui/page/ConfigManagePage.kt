@@ -10,7 +10,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -44,25 +43,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.github.avbox.osc.ui.components.AVBoxAlertDialog
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
@@ -87,6 +82,8 @@ import com.github.avbox.osc.ui.components.motionSpatialSpec
 import com.github.avbox.osc.ui.components.glassSurface
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.ui.platform.PlatformToast
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.util.HistoryHelper
@@ -812,70 +809,28 @@ private fun VodSourceList(
     focusManager: FocusManager,
 ) {
     val sourceList = state.mergedSources
-    // 拖动模型（不换位、只算插入点）：拖动期间列表顺序**不动**，被拖卡片跟手，
-    // 只维护 dragTargetSlot（插入点 0..n）并在该处画一条指示线；松手一次落 KV。
-    // 旧模型逐帧真实换位 + 反抵消 translationY，在列表顶部/边界时 layoutInfo 滞后 + 坐标系
-    // 混用 → 抖动/跳变/卡死，已废弃。
-    var draggingKey by remember { mutableStateOf<String?>(null) }
-    var draggingOffset by remember { mutableFloatStateOf(0f) }
-    // 插入点（数据下标 0..sourceList.size）——拖动中每帧重算
-    var dragTargetSlot by remember { mutableStateOf(-1) }
-    var dragStartIndex by remember { mutableStateOf(-1) }
     val listState = rememberLazyListState()
-    val edgePx = with(LocalDensity.current) { 72.dp.toPx() }
-    val scrollStepPx = with(LocalDensity.current) { 6.dp.toPx() }
-    val probingCount = state.probing.size
-
-    fun clearDrag() {
-        draggingKey = null
-        draggingOffset = 0f
-        dragTargetSlot = -1
-        dragStartIndex = -1
-    }
-
-    // 视口坐标归一：itemInfo.offset 是相对 LazyColumn 视口起点（含 contentPadding.top）的布局坐标。
-    // 统一换算到「内容坐标」= offset（与上轮拖动中心一致的可比量），所有比较都在同一坐标系。
-    fun updateDragTarget() {
-        val key = draggingKey ?: return
-        val infos = listState.layoutInfo.visibleItemsInfo
-        val dragged = infos.firstOrNull { it.key == key } ?: return
-        val draggedCenter = dragged.offset + draggingOffset + dragged.size / 2f
-        var slot = 0
-        for (info in infos) {
-            if (info.key == key) continue
-            // 其他项的中点在被拖项中点上方 → 被拖项应排它后面
-            if (info.offset + info.size / 2f < draggedCenter) slot++
-        }
-        // 可见窗口上方的隐藏项全部计入 slot（firstVisible 之前的数据项都在上方）
-        val firstDataIndex = infos.firstOrNull()?.index ?: 0
-        dragTargetSlot = (slot + firstDataIndex).coerceIn(0, sourceList.size)
-    }
-
-    // 拖到视口上下边缘自动滚动；滚动期间重算插入点，支持跨屏搬移
-    LaunchedEffect(draggingKey) {
-        val key = draggingKey ?: return@LaunchedEffect
-        while (draggingKey == key) {
-            withFrameNanos { }
-            if (draggingKey != key) break
-            val layoutInfo = listState.layoutInfo
-            val info = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: continue
-            val center = info.offset + draggingOffset + info.size / 2f
-            val topEdge = maxOf(0, layoutInfo.viewportStartOffset) + edgePx
-            val bottomEdge = layoutInfo.viewportEndOffset - edgePx
-            val speed = when {
-                center < topEdge -> -scrollStepPx * ((topEdge - center) / edgePx).coerceIn(0.25f, 1f)
-                center > bottomEdge -> scrollStepPx * ((center - bottomEdge) / edgePx).coerceIn(0.25f, 1f)
-                else -> 0f
-            }
-            if (speed != 0f) {
-                val consumed = listState.dispatchRawDelta(speed)
-                if (consumed != 0f) {
-                    draggingOffset += consumed
-                    updateDragTarget()
+    // 拖动的手势 / 换位 / 边缘自动滚动 / 落定动画全部由 sh.calvin.reorderable 负责。
+    // 我们只做两件事：拖动过程中逐次把「最新 url 顺序」暂存在 dragUrls 里，
+    // 整次拖动结束（把手松手）时一次性 actions.moveSource 落 KV。
+    var dragUrls by remember { mutableStateOf<List<String>?>(null) }
+    val latestUrls by rememberUpdatedState(sourceList.map { it.url })
+    val reorderState = rememberReorderableLazyListState(
+        lazyListState = listState,
+        scrollThresholdPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
+        onMove = { from, to ->
+            val current = dragUrls ?: latestUrls
+            val moved = current.toMutableList().apply {
+                val fromIndex = indexOf(from.key)
+                val toIndex = indexOf(to.key)
+                if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+                    add(toIndex, removeAt(fromIndex))
                 }
             }
-        }
-    }
+            dragUrls = moved
+        },
+    )
+    val probingCount = state.probing.size
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -912,91 +867,62 @@ private fun VodSourceList(
                 bottom = 8.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            userScrollEnabled = draggingKey == null,
+            userScrollEnabled = !reorderState.isAnyItemDragging,
         ) {
-            itemsIndexed(sourceList, key = { _, entry -> entry.url }) { index, entry ->
-                val isDragging = draggingKey == entry.url
-                // 插入指示线：拖动时在目标槽位前显示（slot==index 且不是自己原位）
-                if (draggingKey != null && dragTargetSlot == index && !isDragging) {
-                    DropLine()
-                }
-                MergedSourceCard(
-                    modifier = if (isDragging) {
-                        Modifier
-                            .zIndex(1f)
-                            .graphicsLayer {
-                                translationY = draggingOffset
-                                shadowElevation = 16.dp.toPx()
+            itemsIndexed(sourceList, key = { _, entry -> entry.url }) { _, entry ->
+                ReorderableItem(
+                    state = reorderState,
+                    key = entry.url,
+                    enabled = !state.manageMode,
+                    animateItemModifier = Modifier.animateItem(
+                        fadeInSpec = motionEffectsSpec(),
+                        placementSpec = motionSpatialSpec(),
+                        fadeOutSpec = motionEffectsSpec(),
+                    ),
+                ) { isDragging ->
+                    MergedSourceCard(
+                        entry = entry,
+                        probing = entry.url in state.probing,
+                        probe = state.probeResults[entry.url],
+                        manageMode = state.manageMode,
+                        selected = entry.raw in state.selected,
+                        dragging = isDragging,
+                        draggable = !state.manageMode,
+                        dragHandleModifier = Modifier.longPressDraggableHandle(
+                            enabled = !state.manageMode,
+                            onDragStarted = {
+                                focusManager.clearFocus()
+                                dragUrls = latestUrls
+                            },
+                            onDragStopped = {
+                                val urls = dragUrls
+                                val url = entry.url
+                                if (urls != null) {
+                                    val slot = urls.indexOf(url)
+                                    if (slot >= 0) actions.moveSource(url, slot, urls)
+                                }
+                                dragUrls = null
+                            },
+                        ),
+                        onClick = {
+                            if (state.manageMode && entry.raw.isNotEmpty()) {
+                                actions.toggleSelected(entry.raw)
                             }
-                    } else {
-                        Modifier.animateItem(
-                            fadeInSpec = motionEffectsSpec(),
-                            placementSpec = motionSpatialSpec(),
-                            fadeOutSpec = motionEffectsSpec(),
-                        )
-                    },
-                    entry = entry,
-                    probing = entry.url in state.probing,
-                    probe = state.probeResults[entry.url],
-                    manageMode = state.manageMode,
-                    selected = entry.raw in state.selected,
-                    dragging = isDragging,
-                    draggable = !state.manageMode,
-                    onDragStart = {
-                        draggingKey = entry.url
-                        draggingOffset = 0f
-                        dragStartIndex = sourceList.indexOfFirst { it.url == entry.url }
-                        dragTargetSlot = dragStartIndex
-                        focusManager.clearFocus()
-                    },
-                    onDrag = { delta ->
-                        draggingOffset += delta
-                        updateDragTarget()
-                    },
-                    onDragEnd = {
-                        val url = draggingKey
-                        val slot = dragTargetSlot
-                        if (url != null && slot >= 0 && slot != dragStartIndex) {
-                            actions.moveSource(url, slot, sourceList.map { it.url })
-                        }
-                        clearDrag()
-                    },
-                    onDragCancel = { clearDrag() },
-                    onClick = {
-                        if (state.manageMode && entry.raw.isNotEmpty()) {
-                            actions.toggleSelected(entry.raw)
-                        }
-                    },
-                    onLongClick = {
-                        if (entry.raw.isNotEmpty()) actions.longPressSelect(entry.raw)
-                    },
-                    onSwitch = {
-                        actions.requestSwitch(SubscribeSource(entry.name, entry.url), true)
-                    },
-                    onAdd = {
-                        entry.builtin?.let(actions.addBuiltin)
-                    },
-                )
-            }
-            item(key = "__drop_tail") {
-                if (draggingKey != null && dragTargetSlot == sourceList.size) {
-                    DropLine()
+                        },
+                        onLongClick = {
+                            if (entry.raw.isNotEmpty()) actions.longPressSelect(entry.raw)
+                        },
+                        onSwitch = {
+                            actions.requestSwitch(SubscribeSource(entry.name, entry.url), true)
+                        },
+                        onAdd = {
+                            entry.builtin?.let(actions.addBuiltin)
+                        },
+                    )
                 }
             }
         }
     }
-}
-
-/** 拖动插入指示线 */
-@Composable
-private fun DropLine() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(3.dp)
-            .padding(horizontal = 8.dp)
-            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
-    )
 }
 
 
@@ -1011,10 +937,7 @@ private fun MergedSourceCard(
     selected: Boolean,
     dragging: Boolean,
     draggable: Boolean,
-    onDragStart: () -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
-    onDragCancel: () -> Unit,
+    dragHandleModifier: Modifier,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -1036,14 +959,7 @@ private fun MergedSourceCard(
         ) {
             if (draggable) {
                 Spacer(Modifier.width(8.dp))
-                SourceDragHandle(
-                    dragKey = entry.url,
-                    dragging = dragging,
-                    onDragStart = onDragStart,
-                    onDrag = onDrag,
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragCancel,
-                )
+                SourceDragHandle(dragging = dragging, modifier = dragHandleModifier)
             }
             // 卡片主体独立可点/长按；把手是兄弟节点，长按拖动不会误触管理选择
             Column(
@@ -1151,17 +1067,9 @@ private fun MergedSourceCard(
 
 @Composable
 private fun SourceDragHandle(
-    dragKey: String,
     dragging: Boolean,
-    onDragStart: () -> Unit,
-    onDrag: (Float) -> Unit,
-    onDragEnd: () -> Unit,
-    onDragCancel: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val currentOnDragStart by rememberUpdatedState(onDragStart)
-    val currentOnDrag by rememberUpdatedState(onDrag)
-    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
-    val currentOnDragCancel by rememberUpdatedState(onDragCancel)
     Box(
         modifier = Modifier
             .size(40.dp)
@@ -1171,17 +1079,7 @@ private fun SourceDragHandle(
                 scaleX = if (dragging) 1.06f else 1f
                 scaleY = if (dragging) 1.06f else 1f
             }
-            .pointerInput(dragKey) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { currentOnDragStart() },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        currentOnDrag(dragAmount.y)
-                    },
-                    onDragEnd = { currentOnDragEnd() },
-                    onDragCancel = { currentOnDragCancel() },
-                )
-            },
+            .then(modifier),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

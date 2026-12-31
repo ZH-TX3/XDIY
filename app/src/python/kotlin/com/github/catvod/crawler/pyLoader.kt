@@ -83,7 +83,7 @@ class pyLoader : IPyLoader {
         try {
             val spider = spiders[key]
             if (spider !is PythonSpider) return null
-            return SpiderReaper.track(spider) { spider.proxyLocal(params) }
+            return SpiderReaper.track<Array<Any?>?>(spider, null) { spider.proxyLocal(params) }
         } catch (th: Throwable) {
             AppLog.i("echo-proxyInvoke_Throwable:---" + th.message)
             AppLog.e("pyLoader", th)

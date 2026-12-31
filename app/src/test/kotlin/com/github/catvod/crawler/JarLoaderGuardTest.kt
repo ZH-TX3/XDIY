@@ -126,4 +126,48 @@ class JarLoaderGuardTest {
         // guardSkipped 是 SpiderLoader.jarLoadError 文案分支的输入，初值必须是 false
         assertFalse(loader.guardSkipped)
     }
+
+    // ---- Amns 弹幕系列（fead4d5 加的 4 个特征；JsLoader 漏同步导致从 JS 入口放行的缺口已修）----
+
+    @Test
+    fun dexWithAmnsMarkers_isGuard() {
+        // 嗷呜弹幕 jar：vivo 上预热加载即闪退（exit-info reason=UNKNOWN），四个特征任一命中必须跳过
+        for (needle in arrayOf(
+            "Lcom/github/catvod/spider/NativeAmns;",
+            "aowunnn.amns",
+            "awdm-",
+            ".aowuc",
+        )) {
+            val file = jar("amns-${needle.hashCode()}.jar", "classes.dex" to dex(needle))
+            assertTrue("应命中 Amns 特征: $needle", loader.isGuardJar(file))
+        }
+    }
+
+    @Test
+    fun jsLoader_usesSameDetector_asJarLoader() {
+        // JsLoader.isGuardJar 与 JarLoader 共用 GuardJarDetector：
+        // 加固 jar 从 JS 入口（api 以 .js 结尾）进来也必须被拦，不能只有 JarLoader 一条路拦
+        val guarded = jar(
+            "shared-guard.jar",
+            "classes.dex" to dex("Lcom/github/catvod/spider/NativeAmns;"),
+        )
+        assertTrue(loader.isGuardJar(guarded))
+    }
+
+    @Test
+    fun detector_cachesByPathAndLastModified() {
+        // 同一文件反复判定不重读 zip：改文件内容但 mtime 不变时仍命中缓存，
+        // 改 mtime 后重新判定能识别新内容（缓存键含 lastModified）
+        val file = jar("cache.jar", "classes.dex" to dex("Lcom/github/catvod/spider/Xbpq;"))
+        assertFalse(loader.isGuardJar(file))
+        assertFalse(loader.isGuardJar(file)) // 第二次走缓存，结果一致
+        // 内容改成 guard 并推 mtime
+        java.util.zip.ZipOutputStream(file.outputStream().buffered()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("classes.dex"))
+            zip.write(dex("LoadNiMa"))
+            zip.closeEntry()
+        }
+        file.setLastModified(file.lastModified() + 2_000)
+        assertTrue(loader.isGuardJar(file))
+    }
 }

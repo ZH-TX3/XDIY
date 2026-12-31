@@ -87,7 +87,7 @@ internal class LiveProxyLoader(private val host: Host) {
             val waitResponse = Runnable {
                 val sortJson = BoundedCall.call(Callable {
                     val sp = ApiConfig.get().getLiveCSP(finalUrl)
-                    SpiderReaper.track(sp) { sp.liveContent(finalUrl) }
+                    SpiderReaper.track<String?>(sp, null) { sp.liveContent(finalUrl) }
                 }, ApiConfig.get().liveConnectTimeoutSeconds * 1000L, "echo-live-proxy")
                 if (sortJson.isNullOrEmpty()) {
                     AppLog.e("echo-live-load-fail url=$finalUrl err=empty-content")

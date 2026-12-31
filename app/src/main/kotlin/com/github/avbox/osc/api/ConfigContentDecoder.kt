@@ -137,14 +137,12 @@ object ConfigContentDecoder {
         if (parsedJsonObjectOrNull(stripped)) return stripped
         val repaired = escapeRawControlCharsInStrings(stripped)
         if (parsedJsonObjectOrNull(repaired)) return repaired
-        // 控制字符修复 + \' 剥离的合成修复（fenghe 2423 真样本：ext 嵌套串同时有裸 \n 与 \'，
+                // 2423 直解被拒后做合成修复再试（fenghe 真样本：ext 嵌套串内裸换行 + 转义引号双毒，只修一个仍非严格 JSON）
         // 两个独立修复各自通过不了，串起来才严格解析通过）
         val both = singleQuotedStringsToDouble(repaired)
         if (both !== repaired && parsedJsonObjectOrNull(both)) return both
         val repaired2 = escapeRawControlCharsInStrings(singleQuotedStringsToDouble(stripped))
         if (repaired2 !== stripped && parsedJsonObjectOrNull(repaired2)) return repaired2
-        val singleQuoted = singleQuotedStringsToDouble(repaired)
-        if (singleQuoted !== repaired && parsedJsonObjectOrNull(singleQuoted)) return singleQuoted
         return input
     }
 
@@ -191,16 +189,17 @@ object ConfigContentDecoder {
         // 30~72KB 的密文整体当 base64 解 2~3 遍纯做无用功（真实样本 15/32.bin 同款）。
         // 解出的明文同样过「严格 JsonObject（注释剥离兜底）」门槛（15.bin 真实解出带 // 注释的配置）。
         if (!imageMagic && text.trimStart().startsWith(FORMAT_2423_HEAD)) {
-            acceptDecode(decode2423(text), acceptConfigOnly || depth > 0)?.let { return it }
-            // 2423 直解被拒后做合成修复再试（fenghe 真样本：ext 嵌套串内裸 \n + \' 双毒，只修一个仍非严格 JSON）
-            decode2423(text)?.let { plain ->
+            // 只解一次密文（AES/CBC + hex 展开是这条路径最贵的一步）
+            val plain = decode2423(text)
+            val accept = acceptConfigOnly || depth > 0
+            if (plain != null) {
+                acceptDecode(plain, accept)?.let { return it }
+                // 2423 直解被拒后做合成修复再试（fenghe 真样本：ext 嵌套串内裸换行 + 转义引号双毒，只修一个仍非严格 JSON）
                 val repaired = escapeRawControlCharsInStrings(plain)
                 if (repaired !== plain) {
-                    acceptDecode(repaired, acceptConfigOnly || depth > 0)?.let { return it }
-                }
-                val both = singleQuotedStringsToDouble(repaired)
-                if (both !== repaired) {
-                    acceptDecode(both, acceptConfigOnly || depth > 0)?.let { return it }
+                    acceptDecode(repaired, accept)?.let { return it }
+                    val both = singleQuotedStringsToDouble(repaired)
+                    if (both !== repaired) acceptDecode(both, accept)?.let { return it }
                 }
             }
             AppLog.d(LOG_TAG, "2423 decrypt fail/rejected depth=$depth inputLen=${text.length}")
@@ -367,7 +366,7 @@ object ConfigContentDecoder {
                     escaped = false
                     sb.append(c)
                 } else if (c == '\\') {
-                    // 双引号串里的 \' 是 fastjson 宽松转义（fenghe 2423 真样本毒点：href=\\'&&…），严格 JSON 拒解；
+                // 2423 直解被拒后做合成修复再试（fenghe 真样本：ext 嵌套串内裸换行 + 转义引号双毒，只修一个仍非严格 JSON）
                     // 剥掉反斜杠后 \ -> ' 与 fastjson 语义一致。\\'（转义反斜杠+字面单引号）走正常路径不受影响。
                     if (quote == '"' && i + 1 < n && input[i + 1] == '\'') {
                         sb.append('\'')

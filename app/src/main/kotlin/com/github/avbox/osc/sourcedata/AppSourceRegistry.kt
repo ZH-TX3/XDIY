@@ -41,30 +41,30 @@ private class AppSpiderHost(private val spider: Spider, private val bean: Source
     override val key: String?
         get() = spider.siteKey ?: bean.key
 
-    override fun home(filter: Boolean): String? = SpiderReaper.track(spider) { spider.homeContent(filter) }
+    override fun home(filter: Boolean): String? = SpiderReaper.track<String?>(spider, null) { spider.homeContent(filter) }
 
-    override fun homeVideo(): String? = SpiderReaper.track(spider) { spider.homeVideoContent() }
+    override fun homeVideo(): String? = SpiderReaper.track<String?>(spider, null) { spider.homeVideoContent() }
 
     override fun category(tid: String?, pg: String, filter: Boolean, extend: HashMap<String, String>?): String? =
-        SpiderReaper.track(spider) { spider.categoryContent(tid, pg, filter, extend) }
+        SpiderReaper.track<String?>(spider, null) { spider.categoryContent(tid, pg, filter, extend) }
 
-    override fun detail(ids: List<String>): String? = SpiderReaper.track(spider) { spider.detailContent(ids) }
+    override fun detail(ids: List<String>): String? = SpiderReaper.track<String?>(spider, null) { spider.detailContent(ids) }
 
-    override fun search(key: String?, quick: Boolean): String? = SpiderReaper.track(spider) { spider.searchContent(key, quick) }
+    override fun search(key: String?, quick: Boolean): String? = SpiderReaper.track<String?>(spider, null) { spider.searchContent(key, quick) }
 
     override fun play(flag: String?, id: String, vipFlags: List<String>?): String? =
-        SpiderReaper.track(spider) { spider.playerContent(flag, id, vipFlags) }
+        SpiderReaper.track<String?>(spider, null) { spider.playerContent(flag, id, vipFlags) }
 
-    override fun live(url: String?): String? = SpiderReaper.track(spider) { spider.liveContent(url) }
+    override fun live(url: String?): String? = SpiderReaper.track<String?>(spider, null) { spider.liveContent(url) }
 
-    override fun action(action: String): String? = SpiderReaper.track(spider) { spider.action(action) }
+    override fun action(action: String): String? = SpiderReaper.track<String?>(spider, null) { spider.action(action) }
 
     override fun proxyLocal(params: Map<String, String>?): ProxyPayload? =
-        SpiderReaper.track(spider) { toPayload(spider.proxyLocal(params)) }
+        SpiderReaper.track<ProxyPayload?>(spider, null) { toPayload(spider.proxyLocal(params)) }
 
-    override fun isVideoFormat(url: String?): Boolean = SpiderReaper.track(spider) { spider.isVideoFormat(url) }
+    override fun isVideoFormat(url: String?): Boolean = SpiderReaper.track(spider, false) { spider.isVideoFormat(url) }
 
-    override fun manualVideoCheck(): Boolean = SpiderReaper.track(spider) { spider.manualVideoCheck() }
+    override fun manualVideoCheck(): Boolean = SpiderReaper.track(spider, false) { spider.manualVideoCheck() }
 
     override fun destroy() {
         spider.destroy()

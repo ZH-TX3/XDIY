@@ -102,7 +102,7 @@ class PushDetailResolver(private val gson: Gson, private val detailResult: Sourc
                     val sp = ApiConfig.get().getCSP(sourceBean)
                     val ids = ArrayList<String>()
                     ids.add(pushUrl)
-                    SpiderReaper.track(sp) { sp.detailContent(ids) }
+                    SpiderReaper.track<String?>(sp, null) { sp.detailContent(ids) }
                 }, PUSH_DETAIL_TIMEOUT_MS, "echo--push-detail--" + sourceBean.key)
                 if (TextUtils.isEmpty(res)) null else parsePushDetail(res, sourceBean.key)
             }

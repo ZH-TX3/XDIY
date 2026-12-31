@@ -91,25 +91,7 @@ class JsLoader {
         return success
     }
 
-    private fun isGuardJar(file: File): Boolean {
-        return try {
-            java.util.zip.ZipFile(file).use { zip ->
-                val entries = zip.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (entry.name.endsWith(".guard")) return true
-                    if (entry.name == "classes.dex") {
-                        val text = String(zip.getInputStream(entry).readBytes(), Charsets.ISO_8859_1)
-                        if (text.contains("BaseSpiderGuard") || text.contains("Lcom/github/catvod/spider/DexNative;") || text.contains("LoadNiMa")) return true
-                    }
-                }
-                false
-            }
-        } catch (th: Throwable) {
-            AppLog.e("JsLoader", th)
-            false
-        }
-    }
+    private fun isGuardJar(file: File): Boolean = GuardJarDetector.isGuardJar(file)
 
     private fun loadJarInternal(jar: String, md5: String, key: String): Class<*>? {
         if (classes.containsKey(key)) {
@@ -212,7 +194,7 @@ class JsLoader {
         try {
             val proxyFun = spiders[recentKey]
             if (proxyFun != null) {
-                return SpiderReaper.track(proxyFun) { proxyFun.proxyLocal(params) }
+                return SpiderReaper.track<Array<Any?>?>(proxyFun, null) { proxyFun.proxyLocal(params) }
             }
         } catch (th: Throwable) {
             AppLog.e("JsLoader", "proxy invoke failed", th)
