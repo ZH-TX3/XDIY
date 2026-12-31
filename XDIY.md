@@ -106,16 +106,37 @@ git tag -a v1.4.X-diy -m "..." && git push origin v1.4.X-diy
 - `gradlew` 必须保留可执行位（git update-index --chmod=+x），否则 CI 126
 - shallow clone 推大仓会报 `did not receive expected object`——先 `git fetch --unshallow upstream`
 
-## 待办
-- [x] 落地页 HTML 解析接入 ConfigLoader（摸鱼儿/肥猫/王二小/菜妮丝 等 HTML 源）
-- [x] 镜像回退：github raw 不通自动走 `gh-proxy.org` / `gh-proxy.com`
-- [x] 源加载失败自动切换下一个可用源（最多 3 条，会话级去重）
-- [x] 加固 jar 跳过 + 明确提示
-- [x] 弹幕开关（播放器设置面板）+ 默认关闭
-- [x] 加密源：`;pk;` 算法与 10 家实现比对一致（真源密文全 404 无法实测，合成样本端到端通过）；纯 base64 / `**` 标记 / 递归解包均有用例
-- [x] release 构建（R8）：CI release job 自动跑（tag 触发），diy.jks 签名
-- [ ] guard jar 的 native 包名校验（白名单逆向 / 伪包名实验）
-- [ ] 冷启动直接进 ConfigManageActivity 时，订阅列表可能读到空（AppBootstrap seed 在 IO 协程）
-- [ ] `ConfigParser.configUrl` 的既有坑：`file://` 全局替换、`;pk;` 不判位置/不限 limit、`#` 被吞进 key、大小写敏感、`clan://host` 越界
-- [x] release 构建（R8）：CI release job 自动跑（tag 触发），diy.jks 签名
-- [ ] Robolectric 全量单测：需先预下载 `android-all-instrumented`（SDK 34）到 `~/.m2`，否则卡死
+## 路线图（按优先级，2026-12-31 立）
+
+### P0 — 值得立刻做
+- [ ] **guard jar 白名单逆向 / 伪包名实验**（唯一能让 137 站/49 站复活的事）
+  - [ ] a. `ContextWrapper` 伪包名实验（10 行）：`Init.init()` 传 `ContextWrapper` 返回 `com.fongmi.android.tv`，若 guard 用 `context.getPackageName()` 判断即可骗过 → 137 spider 站全回来
+  - [ ] b. Frida 动态调试 `ftyguard_v8.so`：hook `Process.sendSignal`/`getPackageName`，模拟器里跑 jar 抓调用栈和比较常量
+  - [ ] c. 独立进程隔离（兜底）：`Init.init()` 放 `:spider` 进程，被杀只死子进程（需 IPC 回传，工程量大）
+- [ ] **每日自动探活 Action**：`probe_sources.py` 挂 GitHub Actions 定时（每天一次）→ 自动 commit 回 `builtin_sources.json`，63 条源自保持新鲜
+
+### P1 — 稳定性债
+- [ ] 冷启动直接进 `ConfigManageActivity` 时订阅列表读到空（`AppBootstrap` seed 在 IO 协程）
+- [ ] `ConfigParser.configUrl` 五个老坑：`file://` 全局替换 / `;pk;` 不判位置、不限 limit / `#` 被吞进 key / 大小写敏感 / `clan://host` 越界
+- [ ] `isGuardJar` 特征名单 → 结构性检测（有 native `.so` + `System.load`/`loadLibrary` → 判定风险），别每来一个新加固壳就补特征
+- [ ] Robolectric 全量单测：预下载 `android-all-instrumented`（SDK 34）到 `~/.m2`，CI 从 8 类白名单扩到全量 800+
+
+### P2 — 源生态治理
+- [ ] `;pk;` 端到端真密文验证：自造 `;pk;` 样本挂 GitHub Pages，验 App 端到端能解
+- [ ] maccms 裸接口资产化：把 TVBox 配置里 type 0/1 直连站抽出来单独登记（跨壳通用资产）
+
+### P3 — 体验
+- [ ] 拖动排序（`sh.calvin.reorderable`）真机手感验证
+- [ ] `mergedSources` lazy → remember 缓存（每次 state 重建都重算 63 条 merge）
+- [ ] probe 批量刷新：63 源测活完成 63 次整页重组 → `awaitAll` 后批量写一次
+- [ ] `PlaybackProgressSampler` 每 5 秒 `KV.put` 写盘 → 内存态 + 退出时落盘
+
+### 已完成（存档）
+- [x] 落地页 HTML 解析接入 ConfigLoader；镜像回退 gh-proxy
+- [x] 源加载失败自动切换下一个可用源（≤3 条，会话级去重）
+- [x] 加固 jar 跳过 + 明确提示；guard 检测抽 `GuardJarDetector`（JarLoader/JsLoader 共享 + 缓存）
+- [x] **爬虫调用统一兜底**：`SpiderReaper.track(default){...}` 吞第三方异常，18 处调用点全迁移
+- [x] 弹幕开关 + 默认关闭
+- [x] 加密源：2423/`8~16位**`/纯 base64/`base64://`/GBK/JSON5/递归解包/头尾垃圾，71 单测；`;pk;` 算法测过（真源 404）
+- [x] release 构建（R8）CI release job，diy.jks 签名
+- [x] 拖动排序 KV 持久化 + 三态开关控件 + 单列表合并
