@@ -70,7 +70,7 @@ object AppBootstrap {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val settingsScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val settingsScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     private val bootGeneration = BootGeneration()
     private val initMutex = Mutex()
     private var started = false
@@ -304,7 +304,10 @@ object AppBootstrap {
     fun rankFallbackCandidates(builtin: List<BuiltinSource>, subUrls: List<String>): List<String> {
         val ranked = ArrayList<String>(subUrls.size)
         builtin.filter { it.status == "ok" }
-            .sortedByDescending { it.usableSites ?: it.sites }
+            .sortedWith(
+                compareByDescending<BuiltinSource> { it.usableSites ?: -1 }
+                    .thenByDescending { it.sites },
+            )
             .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
         builtin.filter { it.status != "ok" }
             .forEach { item -> if (subUrls.contains(item.url) && !ranked.contains(item.url)) ranked.add(item.url) }
