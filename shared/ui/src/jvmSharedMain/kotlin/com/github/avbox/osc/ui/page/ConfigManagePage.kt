@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -811,42 +812,46 @@ private fun VodSourceList(
     focusManager: FocusManager,
 ) {
     val sourceList = state.mergedSources
-    // 拖动中只在 UI 层临时重排预览，松手才经 actions.moveSource 单次落 KV
-    var localOrder by remember { mutableStateOf<List<MergedSourceUi>?>(null) }
-    val display = localOrder ?: sourceList
+    // 拖动模型（不换位、只算插入点）：拖动期间列表顺序**不动**，被拖卡片跟手，
+    // 只维护 dragTargetSlot（插入点 0..n）并在该处画一条指示线；松手一次落 KV。
+    // 旧模型逐帧真实换位 + 反抵消 translationY，在列表顶部/边界时 layoutInfo 滞后 + 坐标系
+    // 混用 → 抖动/跳变/卡死，已废弃。
     var draggingKey by remember { mutableStateOf<String?>(null) }
     var draggingOffset by remember { mutableFloatStateOf(0f) }
-    var dragStartUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    // 插入点（数据下标 0..sourceList.size）——拖动中每帧重算
+    var dragTargetSlot by remember { mutableStateOf(-1) }
+    var dragStartIndex by remember { mutableStateOf(-1) }
     val listState = rememberLazyListState()
     val edgePx = with(LocalDensity.current) { 72.dp.toPx() }
     val scrollStepPx = with(LocalDensity.current) { 6.dp.toPx() }
     val probingCount = state.probing.size
 
-    fun reorderByDrag() {
-        val key = draggingKey ?: return
-        val order = localOrder ?: return
-        val from = order.indexOfFirst { it.url == key }
-        if (from < 0) return
-        val draggedInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
-        // 等布局追上上一轮换位后再判断下一格，避免同帧连续事件算错槽位
-        if (draggedInfo.index != from) return
-        // 允许跨多格换位：边缘自动滚动时每帧位移大，只限相邻会「抖一下停住」且滚到顶极慢
-        val rawTarget = dragTargetIndex(listState, key, draggingOffset) ?: return
-        val target = rawTarget.coerceIn(0, order.lastIndex)
-        if (target == from) return
-        val shift = draggedItemShift(listState, from, target)
-        localOrder = order.toMutableList().apply { add(target, removeAt(from)) }
-        draggingOffset -= shift
-    }
-
     fun clearDrag() {
-        localOrder = null
         draggingKey = null
         draggingOffset = 0f
-        dragStartUrls = emptyList()
+        dragTargetSlot = -1
+        dragStartIndex = -1
     }
 
-    // 拖到视口上下边缘自动滚动，滚完按新位置继续换位，支持跨屏搬移
+    // 视口坐标归一：itemInfo.offset 是相对 LazyColumn 视口起点（含 contentPadding.top）的布局坐标。
+    // 统一换算到「内容坐标」= offset（与上轮拖动中心一致的可比量），所有比较都在同一坐标系。
+    fun updateDragTarget() {
+        val key = draggingKey ?: return
+        val infos = listState.layoutInfo.visibleItemsInfo
+        val dragged = infos.firstOrNull { it.key == key } ?: return
+        val draggedCenter = dragged.offset + draggingOffset + dragged.size / 2f
+        var slot = 0
+        for (info in infos) {
+            if (info.key == key) continue
+            // 其他项的中点在被拖项中点上方 → 被拖项应排它后面
+            if (info.offset + info.size / 2f < draggedCenter) slot++
+        }
+        // 可见窗口上方的隐藏项全部计入 slot（firstVisible 之前的数据项都在上方）
+        val firstDataIndex = infos.firstOrNull()?.index ?: 0
+        dragTargetSlot = (slot + firstDataIndex).coerceIn(0, sourceList.size)
+    }
+
+    // 拖到视口上下边缘自动滚动；滚动期间重算插入点，支持跨屏搬移
     LaunchedEffect(draggingKey) {
         val key = draggingKey ?: return@LaunchedEffect
         while (draggingKey == key) {
@@ -866,7 +871,7 @@ private fun VodSourceList(
                 val consumed = listState.dispatchRawDelta(speed)
                 if (consumed != 0f) {
                     draggingOffset += consumed
-                    reorderByDrag()
+                    updateDragTarget()
                 }
             }
         }
@@ -880,7 +885,7 @@ private fun VodSourceList(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "$BUILTIN_SECTION_TITLE ${display.size}",
+                text = "$BUILTIN_SECTION_TITLE ${sourceList.size}",
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
@@ -909,8 +914,12 @@ private fun VodSourceList(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             userScrollEnabled = draggingKey == null,
         ) {
-            itemsIndexed(display, key = { _, entry -> entry.url }) { _, entry ->
+            itemsIndexed(sourceList, key = { _, entry -> entry.url }) { index, entry ->
                 val isDragging = draggingKey == entry.url
+                // 插入指示线：拖动时在目标槽位前显示（slot==index 且不是自己原位）
+                if (draggingKey != null && dragTargetSlot == index && !isDragging) {
+                    DropLine()
+                }
                 MergedSourceCard(
                     modifier = if (isDragging) {
                         Modifier
@@ -934,27 +943,21 @@ private fun VodSourceList(
                     dragging = isDragging,
                     draggable = !state.manageMode,
                     onDragStart = {
-                        if (localOrder == null) {
-                            localOrder = sourceList
-                            dragStartUrls = sourceList.map { it.url }
-                        }
                         draggingKey = entry.url
                         draggingOffset = 0f
+                        dragStartIndex = sourceList.indexOfFirst { it.url == entry.url }
+                        dragTargetSlot = dragStartIndex
                         focusManager.clearFocus()
                     },
                     onDrag = { delta ->
                         draggingOffset += delta
-                        reorderByDrag()
+                        updateDragTarget()
                     },
                     onDragEnd = {
                         val url = draggingKey
-                        val order = localOrder
-                        if (url != null && order != null) {
-                            val finalUrls = order.map { it.url }
-                            if (finalUrls != dragStartUrls) {
-                                val targetIndex = finalUrls.indexOf(url)
-                                if (targetIndex >= 0) actions.moveSource(url, targetIndex, finalUrls)
-                            }
+                        val slot = dragTargetSlot
+                        if (url != null && slot >= 0 && slot != dragStartIndex) {
+                            actions.moveSource(url, slot, sourceList.map { it.url })
                         }
                         clearDrag()
                     },
@@ -975,44 +978,28 @@ private fun VodSourceList(
                     },
                 )
             }
+            item(key = "__drop_tail") {
+                if (draggingKey != null && dragTargetSlot == sourceList.size) {
+                    DropLine()
+                }
+            }
         }
     }
 }
 
-/**
- * 拖动位移 → 目标槽位：用 LazyListState 的 itemInfo 算被拖项中心越过的相邻项中点，
- * 返回目标项在 LazyColumn 中的数据位次（与 localOrder 一致）。
- */
-private fun dragTargetIndex(listState: LazyListState, itemKey: String, offset: Float): Int? {
-    val infos = listState.layoutInfo.visibleItemsInfo
-    val dragged = infos.firstOrNull { it.key == itemKey } ?: return null
-    val draggedCenter = dragged.offset + offset + dragged.size / 2f
-    val next = infos.firstOrNull {
-        it.key != itemKey && it.offset > dragged.offset && it.offset + it.size / 2f < draggedCenter
-    }
-    if (next != null) return next.index
-    val prev = infos.lastOrNull {
-        it.key != itemKey && it.offset < dragged.offset && it.offset + it.size / 2f > draggedCenter
-    }
-    return prev?.index
+/** 拖动插入指示线 */
+@Composable
+private fun DropLine() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .padding(horizontal = 8.dp)
+            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+    )
 }
 
-/**
- * 被拖项从 from 槽换到相邻 to 槽后的槽位偏移量，反抵消 translationY 避免视觉跳变。
- * 卡片可展开导致高度不一，不能简单用两项 offset 相减，按目标项高度 + 间距计算新槽位。
- */
-private fun draggedItemShift(listState: LazyListState, fromIndex: Int, toIndex: Int): Float {
-    val infos = listState.layoutInfo.visibleItemsInfo
-    val dragged = infos.firstOrNull { it.index == fromIndex } ?: return 0f
-    val target = infos.firstOrNull { it.index == toIndex } ?: return 0f
-    return if (toIndex > fromIndex) {
-        val spacing = target.offset - (dragged.offset + dragged.size)
-        (target.size + spacing).toFloat()
-    } else {
-        val spacing = dragged.offset - (target.offset + target.size)
-        -(target.size + spacing).toFloat()
-    }
-}
+
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
