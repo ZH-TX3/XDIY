@@ -831,9 +831,7 @@ private fun VodSourceList(
         // 等布局追上上一轮换位后再判断下一格，避免同帧连续事件算错槽位
         if (draggedInfo.index != from) return
         val rawTarget = dragTargetIndex(listState, key, draggingOffset) ?: return
-        // 激活源钉第一：其余卡片最低只能落到第 2 位，预览与落定后 merge 结果一致
-        val minTarget = if (order.firstOrNull()?.active == true) 1 else 0
-        val target = rawTarget.coerceIn(maxOf(minTarget, from - 1), minOf(order.lastIndex, from + 1))
+        val target = rawTarget.coerceIn(maxOf(0, from - 1), minOf(order.lastIndex, from + 1))
         if (target == from) return
         val shift = draggedItemShift(listState, from, target)
         localOrder = order.toMutableList().apply { add(target, removeAt(from)) }
@@ -933,7 +931,7 @@ private fun VodSourceList(
                     manageMode = state.manageMode,
                     selected = entry.raw in state.selected,
                     dragging = isDragging,
-                    draggable = !state.manageMode && !entry.active,
+                    draggable = !state.manageMode,
                     onDragStart = {
                         if (localOrder == null) {
                             localOrder = sourceList

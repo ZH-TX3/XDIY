@@ -121,6 +121,21 @@ fun manualOrderOf(): List<String> =
     KV.get(KVKeys.SOURCE_ORDER, ArrayList<String>()).toList()
 
 /**
+ * 按手动拖动顺序（SOURCE_ORDER）重排源展示列表；未记录的项保持原相对顺序并排在后面。
+ * 供点播源列表之外的其他源展示入口复用，保证与配置管理页顺序一致。
+ */
+fun <T> orderByManualOrder(
+    items: List<T>,
+    urlOf: (T) -> String,
+    manualOrder: List<String> = manualOrderOf(),
+): List<T> {
+    if (manualOrder.isEmpty() || items.size < 2) return items
+    val rank = HashMap<String, Int>(manualOrder.size)
+    manualOrder.forEachIndexed { index, url -> if (url !in rank) rank[url] = index }
+    return items.sortedBy { rank[urlOf(it)] ?: Int.MAX_VALUE }
+}
+
+/**
  * 拖动落定：把 [url] 在可见列表里挪到 [toIndex]，返回新的 manualOrder（持久化用）。
  * - 越界钳制到列表末尾
  * - url 不在可见列表时不动 KV，返回当前 manualOrder
@@ -155,10 +170,9 @@ data class MergedSourceUi(
 )
 
 /**
- * 推荐源与订阅合并为单一展示列表。排序三层：
- * 1. 当前激活源始终第一（用户切源后立即可见，手动/自动排序都压不过它）；
- * 2. manualOrder 里有记录的按其相对顺序排（订阅、未订阅都参与）；
- * 3. 未覆盖的按自动规则跟在后面：已订阅按订阅顺序在前，未订阅按 usableSites 降序在后。
+ * 推荐源与订阅合并为单一展示列表。排序两层：
+ * 1. manualOrder 里有记录的按其相对顺序排（订阅、未订阅都参与，激活源也不强制置顶）；
+ * 2. 未覆盖的按自动规则跟在后面：已订阅按订阅顺序在前，未订阅按 usableSites 降序在后。
  */
 fun mergeVodSources(
     builtinSources: List<BuiltinSourceUi>,
@@ -168,25 +182,16 @@ fun mergeVodSources(
     manualOrder: List<String> = emptyList(),
 ): List<MergedSourceUi> {
     val automatic = mergeVodSourcesAutomatic(builtinSources, vodItems, activeUrl, disabledUrls)
-    val ordered = if (manualOrder.isEmpty()) {
-        automatic
-    } else {
-        val byUrl = automatic.associateBy { it.url }
-        val placed = HashSet<String>(automatic.size)
-        val out = ArrayList<MergedSourceUi>(automatic.size)
-        manualOrder.forEach { url ->
-            val entry = byUrl[url] ?: return@forEach
-            if (placed.add(url)) out.add(entry)
-        }
-        automatic.forEach { entry -> if (placed.add(entry.url)) out.add(entry) }
-        out
+    if (manualOrder.isEmpty()) return automatic
+    val byUrl = automatic.associateBy { it.url }
+    val placed = HashSet<String>(automatic.size)
+    val out = ArrayList<MergedSourceUi>(automatic.size)
+    manualOrder.forEach { url ->
+        val entry = byUrl[url] ?: return@forEach
+        if (placed.add(url)) out.add(entry)
     }
-    val activeIndex = ordered.indexOfFirst { it.active }
-    if (activeIndex <= 0) return ordered
-    return ArrayList<MergedSourceUi>(ordered.size).apply {
-        add(ordered[activeIndex])
-        ordered.forEachIndexed { index, entry -> if (index != activeIndex) add(entry) }
-    }
+    automatic.forEach { entry -> if (placed.add(entry.url)) out.add(entry) }
+    return out
 }
 
 /** 自动排序（无手动记录时的基线）：已订阅按订阅顺序在前，未订阅按 usableSites 降序垫后。 */

@@ -34,6 +34,7 @@ import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsOptionRow
 import com.github.avbox.osc.ui.components.SettingsRow
+import com.github.avbox.osc.ui.page.orderByManualOrder
 import com.github.avbox.osc.ui.page.parseSubscribe
 import com.github.avbox.osc.ui.theme.continuousCapsule
 import com.github.avbox.shared.ui.resources.Res
@@ -71,7 +72,9 @@ internal fun DesktopSourceSheet(
     onOpenConfigManage: () -> Unit,
 ) {
     val config = remember(configVersion) { DesktopConfigStore.current() }
-    val subscribes = remember(configVersion) { DesktopConfigStore.subscribes() }
+    val subscribes = remember(configVersion) {
+        orderByManualOrder(DesktopConfigStore.subscribes(), { parseSubscribe(it).url })
+    }
     val activeSubscribe = config.label
     var query by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }

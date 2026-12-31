@@ -8,7 +8,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * mergeVodSources 三层排序 + resolveManualOrder 拖动落定语义。
+ * mergeVodSources 两层排序 + resolveManualOrder 拖动落定 + 其他源列表复用顺序。
  * 纯 JVM：HistoryHelper/mergeVodSources 会走 KV（api line 链路），装内存 KV 后即隔离。
  */
 class VodSourceOrderTest {
@@ -69,12 +69,25 @@ class VodSourceOrderTest {
     }
 
     @Test
-    fun activeSource_alwaysFirst_overridesManualOrder() {
+    fun activeSource_keepsManualOrderPosition() {
         val items = listOf(raw("a", "https://a"), raw("b", "https://b"), raw("c", "https://c"))
-        // 手动把 a 提到最前，但 b 是激活源 → b 钉第一
+        // 激活源不强制置顶，用户手动排序保持原样
         assertEquals(
-            listOf("https://b", "https://a", "https://c"),
-            merge(items, activeUrl = "https://b", manualOrder = listOf("https://a")),
+            listOf("https://a", "https://c", "https://b"),
+            merge(
+                items,
+                activeUrl = "https://b",
+                manualOrder = listOf("https://a", "https://c", "https://b"),
+            ),
+        )
+    }
+
+    @Test
+    fun activeSource_noManualOrder_keepsAutomaticOrder() {
+        val items = listOf(raw("a", "https://a"), raw("b", "https://b"), raw("c", "https://c"))
+        assertEquals(
+            listOf("https://a", "https://b", "https://c"),
+            merge(items, activeUrl = "https://b"),
         )
     }
 
@@ -119,9 +132,25 @@ class VodSourceOrderTest {
 
     @Test
     fun resolveManualOrder_thenMerge_roundTripMatchesVisibleList() {
-        // 落定 → merge 往返一致（激活源钉顶除外）
+        // 落定 → merge 往返一致
         val visible = listOf("https://a", "https://b", "https://c")
         val next = resolveManualOrder(visible, "https://c", 0)
         assertEquals(next, resolveManualOrder(next, "https://c", 0))
+    }
+
+    @Test
+    fun orderByManualOrder_appliesToOtherSourceLists() {
+        val items = listOf(raw("a", "https://a"), raw("b", "https://b"), raw("c", "https://c"))
+        // 其他源展示入口按 SOURCE_ORDER 排；未记录的项保持原相对顺序排在后面
+        assertEquals(
+            listOf("c", "a", "b"),
+            orderByManualOrder(items, { parseSubscribe(it).url }, listOf("https://c", "https://a"))
+                .map { parseSubscribe(it).name },
+        )
+        // 无手动记录时顺序保持不变
+        assertEquals(
+            items,
+            orderByManualOrder(items, { parseSubscribe(it).url }, emptyList()),
+        )
     }
 }

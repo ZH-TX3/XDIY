@@ -38,7 +38,10 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 internal fun vodSubscribes(): List<SubscribeSource> =
-    KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>()).map { parseSubscribe(it) }
+    orderByManualOrder(
+        KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>()).map { parseSubscribe(it) },
+        { it.url },
+    )
 
 class ConfigManageViewModel(
     private val tmdbClientFactory: () -> TmdbApi.TmdbClient,
