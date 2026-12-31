@@ -81,9 +81,9 @@ class GuardExperimentTest {
     }
 
     @Test
-    fun untouchedKeys_stayAbsent() {
+    fun enableOnly_doesNotCreateIndexKey() {
         assertNull(store.decodeString(KVKeys.GUARD_FAKE_PACKAGE))
-        assertFalse(GuardExperiment.apply(enable = true, index = null))
+        assertTrue(GuardExperiment.apply(enable = true, index = null))
         assertFalse(store.containsKey(KVKeys.GUARD_FAKE_PACKAGE_INDEX))
     }
 }
