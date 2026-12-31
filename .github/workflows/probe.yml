@@ -1,0 +1,84 @@
+name: Probe builtin sources
+
+on:
+  schedule:
+    - cron: "30 1 * * *"   # UTC 01:30 = 北京 09:30
+  workflow_dispatch:
+
+concurrency:
+  group: probe-sources
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    name: Probe & commit builtin_sources.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Probe sources
+        run: |
+          python tools/probe_sources.py \
+            --report "$RUNNER_TEMP/sources-report.json" \
+            --timeout 15 --workers 8 --retries 1
+
+      - name: Summary & dead-source warning
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/sources-report.json"
+          if [ ! -f "$report" ]; then
+            {
+              echo "## Probe 未产出报告"
+              echo ""
+              echo "探测脚本异常退出，详见 job 日志。"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python - "$report" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          rows = json.load(open(sys.argv[1], encoding="utf-8"))
+          total = len(rows)
+          ok = [r for r in rows if r.get("status") == "ok"]
+          dead = [r for r in rows if r.get("status") != "ok"]
+          pct = (len(dead) * 100.0 / total) if total else 0.0
+          print("## 源探活结果")
+          print()
+          print(f"- 总数: **{total}**")
+          print(f"- 存活: **{len(ok)}**")
+          print(f"- 失效: **{len(dead)}**")
+          print(f"- 失效率: **{pct:.1f}%**")
+          print()
+          if total and pct > 50.0:
+              print(f"> 警告: 失效率 {pct:.1f}% 超过 50%, 上游源可能整体挂了。")
+              print()
+          if dead:
+              print("### 失效源")
+              print()
+              print("| 名称 | HTTP | 备注 |")
+              print("| --- | --- | --- |")
+              for r in dead:
+                  note = str(r.get("note", "")).replace("|", "\\|")[:60]
+                  print(f"| {r.get('name','')} | {r.get('http_code','')} | {note} |")
+          PY
+
+      - name: Commit & push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/builtin_sources.json
+          if git diff --cached --quiet; then
+            echo "no change, skip commit"
+            exit 0
+          fi
+          stamp=$(date -u +%Y-%m-%d)
+          git commit -m "chore: daily probe builtin_sources.json (${stamp})"
+          git push

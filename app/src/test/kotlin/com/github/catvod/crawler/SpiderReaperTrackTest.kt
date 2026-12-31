@@ -38,7 +38,7 @@ class SpiderReaperTrackTest {
     @Test
     fun track_swallowsBooleanThrowable_returnsFalse() {
         val spider = ThrowingSpider()
-        val result = SpiderReaper.track(spider, false) { spider.searchContent("k", false).isNotEmpty() }
+        val result = SpiderReaper.track(spider, false) { spider.searchContent("k", false)?.isNotEmpty() ?: false }
         assertFalse(result)
     }
 
