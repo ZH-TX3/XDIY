@@ -186,8 +186,8 @@ class JarLoader {
     // 开关 GUARD_FAKE_PACKAGE 打开时，换成一个「包名是 guard 白名单候选」的
     // Application 替身（见 GuardFakePackage 的类注释：必须是 Application，不能是 ContextWrapper）。
     // 实验性：失败会 native SIGKILL 整个进程，默认关闭、且是一行回退（把开关关掉）。
-    private fun initContext(): Context {
-        val real = AppContextHolder.context()
+    private fun initContext(): Context? {
+        val real: Context? = AppContextHolder.context()
         if (!guardFakePackageEnabled()) return real
         val app = AppContextHolder.application() ?: return real
         val fake = GuardFakePackage.wrap(app, GuardFakePackage.CANDIDATES.first())

@@ -110,7 +110,15 @@ git tag -a v1.4.X-diy -m "..." && git push origin v1.4.X-diy
 
 ### P0 — 值得立刻做
 - [ ] **guard jar 白名单逆向 / 伪包名实验**（唯一能让 137 站/49 站复活的事）
-  - [ ] a. `ContextWrapper` 伪包名实验（10 行）：`Init.init()` 传 `ContextWrapper` 返回 `com.fongmi.android.tv`，若 guard 用 `context.getPackageName()` 判断即可骗过 → 137 spider 站全回来
+  - [ ] a. 伪包名实验（代码已就绪，待真机验证）：`KVKeys.GUARD_FAKE_PACKAGE`（默认关）打开后，
+    `JarLoader.initContext()` 传 `Application` 替身（`GuardFakePackage.wrap`，包名伪装成
+    `com.fongmi.android.tv`）给 `Init.init(Context)`，且 `load()` 里 guard 检测在开关打开时放行。
+    **实测前置发现（反汇编 `work/cspx/classes.dex`）**：`Init.init(Context)` 首条实质指令是
+    `check-cast v1, Landroid/app/Application;`（dex 006096），即入参被直接当 `Application` 存进字段。
+    所以原计划的 `ContextWrapper` 会在这一行抛 `ClassCastException` 直接失败 —— 替身必须继承
+    `Application`。另外 dex 里**没有任何 `getPackageName` 调用**，包名判据只在 native
+    （`.mytext` 段的 OLLVM `.datadiv_decode` 加密串，运行时解码，静态不可见），
+    因此「替换 java 层包名是否能骗过」仍需真机实证。
   - [ ] b. Frida 动态调试 `ftyguard_v8.so`：hook `Process.sendSignal`/`getPackageName`，模拟器里跑 jar 抓调用栈和比较常量
   - [ ] c. 独立进程隔离（兜底）：`Init.init()` 放 `:spider` 进程，被杀只死子进程（需 IPC 回传，工程量大）
 - [ ] **每日自动探活 Action**：`probe_sources.py` 挂 GitHub Actions 定时（每天一次）→ 自动 commit 回 `builtin_sources.json`，63 条源自保持新鲜
