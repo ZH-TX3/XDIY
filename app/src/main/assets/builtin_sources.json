@@ -10,24 +10,24 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 327,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 74,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=1814，spider 图片内嵌 jar 正常，直连 122/1814"
  },
  {
   "name": "xycvip·单仓聚合",
   "url": "https://raw.githubusercontent.com/xycvip/tvbox-ysc-config/main/output/%E5%8D%95%E4%BB%93%E8%81%9A%E5%90%88.json",
   "kind": "json",
-  "sites": 649,
+  "sites": 650,
   "direct_sites": 39,
-  "usable_sites": 649,
+  "usable_sites": 650,
   "spider_guard": false,
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 178,
-  "checked_at": "2027-01-01T08:45:08+00:00",
-  "note": "sites=649，spider 图片内嵌 jar 正常，直连 39/649"
+  "latency_ms": 47,
+  "checked_at": "2027-01-02T08:07:16+00:00",
+  "note": "sites=650，spider 图片内嵌 jar 正常，直连 39/650"
  },
  {
   "name": "Lightconer·单仓聚合",
@@ -40,8 +40,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 138,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 71,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=624，spider 图片内嵌 jar 正常，直连 40/624"
  },
  {
@@ -55,8 +55,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 108,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 56,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=509，spider 图片内嵌 jar 正常，直连 125/509"
  },
  {
@@ -70,8 +70,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 167,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 65,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=400，jar 正常，直连 25/400"
  },
  {
@@ -85,8 +85,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 125,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 57,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "有 // 注释，sites=388，spider 拉取失败(HTTP 404)，直连 27/388"
  },
  {
@@ -100,8 +100,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 100,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 42,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=298，jar 正常，直连 0/298"
  },
  {
@@ -115,8 +115,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 192,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 357,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "有 // 注释，sites=234，jar 正常，直连 15/234"
  },
  {
@@ -130,8 +130,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 240,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 44,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=222，jar 正常，直连 0/222"
  },
  {
@@ -145,8 +145,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 108,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 56,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "有 // 注释，sites=193，spider 拉取失败(HTTP 404)，直连 0/193"
  },
  {
@@ -160,8 +160,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 203,
-  "checked_at": "2027-01-01T08:45:08+00:00",
+  "latency_ms": 17,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "有 // 注释，sites=168，jar 正常，直连 29/168"
  },
  {
@@ -175,8 +175,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 1694,
-  "checked_at": "2027-01-01T08:45:10+00:00",
+  "latency_ms": 1466,
+  "checked_at": "2027-01-02T08:07:18+00:00",
   "note": "有 // 注释，sites=165，jar 正常，直连 45/165"
  },
  {
@@ -190,8 +190,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 116,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 41,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=153，jar 正常，直连 17/153"
  },
  {
@@ -205,8 +205,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 166,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 130,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=151，jar 正常，直连 20/151"
  },
  {
@@ -220,8 +220,8 @@
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 1275,
-  "checked_at": "2027-01-01T08:45:10+00:00",
+  "latency_ms": 1758,
+  "checked_at": "2027-01-02T08:07:18+00:00",
   "note": "sites=149，直连 7/149"
  },
  {
@@ -235,8 +235,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 199,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 42,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=133，spider 图片内嵌 jar 正常，直连 21/133"
  },
  {
@@ -250,8 +250,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 88,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 49,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=126，spider 图片内嵌 jar 正常，直连 80/126"
  },
  {
@@ -265,8 +265,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 134,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 47,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "有 // 注释，sites=125，spider 拉取失败(HTTP 404)，直连 84/125"
  },
  {
@@ -280,9 +280,39 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 458,
-  "checked_at": "2027-01-01T08:45:20+00:00",
+  "latency_ms": 369,
+  "checked_at": "2027-01-02T08:07:17+00:00",
   "note": "sites=123，spider 拉取失败(超时)，直连 0/123"
+ },
+ {
+  "name": "幸福年年",
+  "url": "http://150.158.52.248/tgyg/bbm.json",
+  "kind": "json",
+  "sites": 123,
+  "direct_sites": 0,
+  "usable_sites": 123,
+  "spider_guard": false,
+  "spider_kind": "jar",
+  "status": "ok",
+  "http_code": 200,
+  "latency_ms": 11136,
+  "checked_at": "2027-01-02T08:07:40+00:00",
+  "note": "sites=123，jar 正常，直连 0/123"
+ },
+ {
+  "name": "88531自建",
+  "url": "https://tv.88531.cn/api/tvbox",
+  "kind": "json",
+  "sites": 114,
+  "direct_sites": 114,
+  "usable_sites": 114,
+  "spider_guard": null,
+  "spider_kind": null,
+  "status": "ok",
+  "http_code": 200,
+  "latency_ms": 2151,
+  "checked_at": "2027-01-02T08:07:31+00:00",
+  "note": "sites=114，直连 114/114"
  },
  {
   "name": "cluntop·box",
@@ -295,8 +325,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 91,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 50,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=110，jar 正常，直连 33/110"
  },
  {
@@ -310,8 +340,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 122,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 78,
+  "checked_at": "2027-01-02T08:07:16+00:00",
   "note": "sites=110，jar 正常，直连 33/110"
  },
  {
@@ -325,8 +355,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 6406,
-  "checked_at": "2027-01-01T08:45:16+00:00",
+  "latency_ms": 4861,
+  "checked_at": "2027-01-02T08:07:21+00:00",
   "note": "sites=106，spider 拉取失败(HTTP 403)，直连 14/106"
  },
  {
@@ -340,39 +370,24 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 454,
-  "checked_at": "2027-01-01T08:45:10+00:00",
-  "note": "sites=100，jar 正常，直连 0/100"
- },
- {
-  "name": "摸鱼6线",
-  "url": "http://fish.y456y.com",
-  "kind": "json",
-  "sites": 100,
-  "direct_sites": 0,
-  "usable_sites": 100,
-  "spider_guard": false,
-  "spider_kind": "jar",
-  "status": "ok",
-  "http_code": 200,
-  "latency_ms": 8053,
-  "checked_at": "2027-01-01T08:45:25+00:00",
+  "latency_ms": 760,
+  "checked_at": "2027-01-02T08:07:17+00:00",
   "note": "sites=100，jar 正常，直连 0/100"
  },
  {
   "name": "xutaocn净化版",
   "url": "https://raw.githubusercontent.com/xutaocn/tvbox-config/main/merged.json",
   "kind": "json",
-  "sites": 96,
+  "sites": 89,
   "direct_sites": 0,
-  "usable_sites": 96,
+  "usable_sites": 89,
   "spider_guard": false,
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 147,
-  "checked_at": "2027-01-01T08:45:09+00:00",
-  "note": "sites=96，spider 图片内嵌 jar 正常，直连 0/96"
+  "latency_ms": 97,
+  "checked_at": "2027-01-02T08:07:17+00:00",
+  "note": "sites=89，spider 图片内嵌 jar 正常，直连 0/89"
  },
  {
   "name": "嗷呜",
@@ -385,8 +400,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 435,
-  "checked_at": "2027-01-01T08:45:10+00:00",
+  "latency_ms": 737,
+  "checked_at": "2027-01-02T08:07:18+00:00",
   "note": "sites=88，spider 图片内嵌 jar 正常，直连 0/88"
  },
  {
@@ -400,8 +415,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 130,
-  "checked_at": "2027-01-01T08:45:12+00:00",
+  "latency_ms": 39,
+  "checked_at": "2027-01-02T08:07:18+00:00",
   "note": "sites=87，jar 正常，直连 39/87"
  },
  {
@@ -415,8 +430,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 656,
-  "checked_at": "2027-01-01T08:45:13+00:00",
+  "latency_ms": 549,
+  "checked_at": "2027-01-02T08:07:19+00:00",
   "note": "sites=80，jar 正常，直连 2/80"
  },
  {
@@ -430,8 +445,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 108,
-  "checked_at": "2027-01-01T08:45:13+00:00",
+  "latency_ms": 51,
+  "checked_at": "2027-01-02T08:07:19+00:00",
   "note": "sites=74，jar 正常，直连 25/74"
  },
  {
@@ -445,8 +460,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 123,
-  "checked_at": "2027-01-01T08:45:13+00:00",
+  "latency_ms": 46,
+  "checked_at": "2027-01-02T08:07:19+00:00",
   "note": "有 // 注释，sites=68，jar 正常，直连 0/68"
  },
  {
@@ -460,8 +475,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 602,
-  "checked_at": "2027-01-01T08:45:18+00:00",
+  "latency_ms": 773,
+  "checked_at": "2027-01-02T08:07:20+00:00",
   "note": "sites=67，jar 正常，直连 10/67"
  },
  {
@@ -475,8 +490,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 151,
-  "checked_at": "2027-01-01T08:45:18+00:00",
+  "latency_ms": 64,
+  "checked_at": "2027-01-02T08:07:19+00:00",
   "note": "sites=64，jar 正常，直连 0/64"
  },
  {
@@ -490,8 +505,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 420,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 448,
+  "checked_at": "2027-01-02T08:07:20+00:00",
   "note": "sites=63，jar 正常，直连 1/63"
  },
  {
@@ -505,8 +520,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 120,
-  "checked_at": "2027-01-01T08:45:14+00:00",
+  "latency_ms": 93,
+  "checked_at": "2027-01-02T08:07:20+00:00",
   "note": "sites=55，jar 正常，直连 1/55"
  },
  {
@@ -520,8 +535,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 207,
-  "checked_at": "2027-01-01T08:45:14+00:00",
+  "latency_ms": 135,
+  "checked_at": "2027-01-02T08:07:21+00:00",
   "note": "sites=52，jar 正常，直连 50/52"
  },
  {
@@ -535,8 +550,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 1019,
-  "checked_at": "2027-01-01T08:45:15+00:00",
+  "latency_ms": 1752,
+  "checked_at": "2027-01-02T08:07:22+00:00",
   "note": "有 // 注释，sites=49，jar 正常，直连 2/49"
  },
  {
@@ -550,8 +565,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 193,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 74,
+  "checked_at": "2027-01-02T08:07:21+00:00",
   "note": "sites=48，jar 正常，直连 0/48"
  },
  {
@@ -565,8 +580,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 719,
-  "checked_at": "2027-01-01T08:45:15+00:00",
+  "latency_ms": 470,
+  "checked_at": "2027-01-02T08:07:21+00:00",
   "note": "sites=47，jar 正常，直连 0/47"
  },
  {
@@ -580,8 +595,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 615,
-  "checked_at": "2027-01-01T08:45:15+00:00",
+  "latency_ms": 644,
+  "checked_at": "2027-01-02T08:07:22+00:00",
   "note": "sites=46，jar 正常，直连 6/46"
  },
  {
@@ -595,8 +610,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 161,
-  "checked_at": "2027-01-01T08:45:15+00:00",
+  "latency_ms": 63,
+  "checked_at": "2027-01-02T08:07:22+00:00",
   "note": "sites=46，jar 正常，直连 5/46"
  },
  {
@@ -610,39 +625,39 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 275,
-  "checked_at": "2027-01-01T08:45:16+00:00",
+  "latency_ms": 136,
+  "checked_at": "2027-01-02T08:07:22+00:00",
   "note": "sites=42，spider 图片内嵌 jar 正常，直连 1/42"
  },
  {
   "name": "WDXwang·tvbox",
   "url": "https://raw.githubusercontent.com/WDXwang/maccms-source-checker/main/output/tvbox.json",
   "kind": "json",
-  "sites": 40,
-  "direct_sites": 40,
-  "usable_sites": 40,
+  "sites": 39,
+  "direct_sites": 39,
+  "usable_sites": 39,
   "spider_guard": null,
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 113,
-  "checked_at": "2027-01-01T08:45:16+00:00",
-  "note": "sites=40，直连 40/40"
+  "latency_ms": 39,
+  "checked_at": "2027-01-02T08:07:22+00:00",
+  "note": "sites=39，直连 39/39"
  },
  {
   "name": "ym-tvbox总和",
   "url": "https://raw.githubusercontent.com/YiMing918/ym-tvbox/main/tvbox-all.json",
   "kind": "json",
   "sites": 299,
-  "direct_sites": 31,
-  "usable_sites": 31,
+  "direct_sites": 32,
+  "usable_sites": 32,
   "spider_guard": true,
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 110,
-  "checked_at": "2027-01-01T08:45:17+00:00",
-  "note": "sites=299，spider 图片内嵌 jar 加固(guard)，直连 31/299"
+  "latency_ms": 92,
+  "checked_at": "2027-01-02T08:07:23+00:00",
+  "note": "sites=299，spider 图片内嵌 jar 加固(guard)，直连 32/299"
  },
  {
   "name": "凯弟3线",
@@ -655,8 +670,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 435,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 460,
+  "checked_at": "2027-01-02T08:07:23+00:00",
   "note": "sites=28，jar 正常，直连 0/28"
  },
  {
@@ -670,8 +685,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 2316,
-  "checked_at": "2027-01-01T08:45:18+00:00",
+  "latency_ms": 4861,
+  "checked_at": "2027-01-02T08:07:28+00:00",
   "note": "sites=27，jar 正常，直连 0/27"
  },
  {
@@ -685,8 +700,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 162,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 71,
+  "checked_at": "2027-01-02T08:07:24+00:00",
   "note": "sites=20，jar 正常，直连 0/20"
  },
  {
@@ -700,8 +715,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 664,
-  "checked_at": "2027-01-01T08:45:16+00:00",
+  "latency_ms": 449,
+  "checked_at": "2027-01-02T08:07:24+00:00",
   "note": "sites=19，jar 正常，直连 2/19"
  },
  {
@@ -715,8 +730,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 19347,
-  "checked_at": "2027-01-01T08:45:35+00:00",
+  "latency_ms": 1184,
+  "checked_at": "2027-01-02T08:07:25+00:00",
   "note": "sites=62，spider 图片内嵌 jar 加固(guard)，直连 16/62"
  },
  {
@@ -730,8 +745,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 88,
-  "checked_at": "2027-01-01T08:45:16+00:00",
+  "latency_ms": 49,
+  "checked_at": "2027-01-02T08:07:25+00:00",
   "note": "sites=15，spider 图片过大未判定，直连 10/15"
  },
  {
@@ -745,8 +760,8 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 276,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 247,
+  "checked_at": "2027-01-02T08:07:25+00:00",
   "note": "sites=37，jar 加固(guard)，直连 1/37"
  },
  {
@@ -760,8 +775,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 759,
-  "checked_at": "2027-01-01T08:45:10+00:00",
+  "latency_ms": 585,
+  "checked_at": "2027-01-02T08:07:26+00:00",
   "note": "sites=99，spider 图片内嵌 jar 加固(guard)，直连 0/99"
  },
  {
@@ -775,8 +790,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 338,
-  "checked_at": "2027-01-01T08:45:10+00:00",
+  "latency_ms": 534,
+  "checked_at": "2027-01-02T08:07:26+00:00",
   "note": "sites=99，spider 图片内嵌 jar 加固(guard)，直连 0/99"
  },
  {
@@ -790,8 +805,8 @@
   "spider_kind": "image",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 164,
-  "checked_at": "2027-01-01T08:45:13+00:00",
+  "latency_ms": 86,
+  "checked_at": "2027-01-02T08:07:26+00:00",
   "note": "sites=72，spider 图片内嵌 jar 加固(guard)，直连 0/72"
  },
  {
@@ -805,8 +820,8 @@
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 486,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 314,
+  "checked_at": "2027-01-02T08:07:27+00:00",
   "note": "urls=54，尾部有杂数据"
  },
  {
@@ -820,8 +835,8 @@
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 1657,
-  "checked_at": "2027-01-01T08:45:21+00:00",
+  "latency_ms": 1436,
+  "checked_at": "2027-01-02T08:07:28+00:00",
   "note": "urls=32"
  },
  {
@@ -835,8 +850,8 @@
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 85,
-  "checked_at": "2027-01-01T08:45:19+00:00",
+  "latency_ms": 37,
+  "checked_at": "2027-01-02T08:07:28+00:00",
   "note": "urls=15"
  },
  {
@@ -850,8 +865,8 @@
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 364,
-  "checked_at": "2027-01-01T08:45:20+00:00",
+  "latency_ms": 294,
+  "checked_at": "2027-01-02T08:07:28+00:00",
   "note": "urls=18"
  },
  {
@@ -865,8 +880,8 @@
   "spider_kind": null,
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 721,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 702,
+  "checked_at": "2027-01-02T08:07:29+00:00",
   "note": "图片源，未能解出配置"
  },
  {
@@ -880,9 +895,24 @@
   "spider_kind": "jar",
   "status": "ok",
   "http_code": 200,
-  "latency_ms": 672,
-  "checked_at": "2027-01-01T08:45:15+00:00",
+  "latency_ms": 420,
+  "checked_at": "2027-01-02T08:07:29+00:00",
   "note": "图片 base64，sites=49，jar 加固(guard)，直连 0/49"
+ },
+ {
+  "name": "摸鱼6线",
+  "url": "http://fish.y456y.com",
+  "kind": "dead",
+  "sites": 0,
+  "direct_sites": 0,
+  "usable_sites": 0,
+  "spider_guard": null,
+  "spider_kind": null,
+  "status": "fail",
+  "http_code": 504,
+  "latency_ms": 10177,
+  "checked_at": "2027-01-02T08:07:37+00:00",
+  "note": "HTTP 504"
  },
  {
   "name": "ttkx",
@@ -895,24 +925,9 @@
   "spider_kind": null,
   "status": "fail",
   "http_code": 200,
-  "latency_ms": 39,
-  "checked_at": "2027-01-01T08:45:09+00:00",
+  "latency_ms": 10,
+  "checked_at": "2027-01-02T08:07:29+00:00",
   "note": "非 JSON/图片内容://以下全部出自网络和大佬资源，如有冒犯请联系删除。[所有内容仅供学习使用，请勿用于违法用途] // { \"spider\": \"./lib/ttkx.jar\", \"wallpaper\": \"https://tuapi.eee"
- },
- {
-  "name": "幸福年年",
-  "url": "http://150.158.52.248/tgyg/bbm.json",
-  "kind": "dead",
-  "sites": 0,
-  "direct_sites": 0,
-  "usable_sites": 0,
-  "spider_guard": null,
-  "spider_kind": null,
-  "status": "fail",
-  "http_code": 0,
-  "latency_ms": 26919,
-  "checked_at": "2027-01-01T08:45:58+00:00",
-  "note": "超时"
  },
  {
   "name": "小盒子4K",
@@ -925,23 +940,8 @@
   "spider_kind": null,
   "status": "fail",
   "http_code": 200,
-  "latency_ms": 178,
-  "checked_at": "2027-01-01T08:45:20+00:00",
+  "latency_ms": 202,
+  "checked_at": "2027-01-02T08:07:29+00:00",
   "note": "非 JSON/图片内容:{ \"sites\": [ { \"key\": \"drpy_js_豆瓣\", \"name\": \"🔥聚玩盒子4K-源失效多，建议官网换新\", \"type\": 3, \"api\": \"https://jihulab.com/yydfys/yydf/-/raw/main/yyd"
- },
- {
-  "name": "88531自建",
-  "url": "https://tv.88531.cn/api/tvbox",
-  "kind": "dead",
-  "sites": 0,
-  "direct_sites": 0,
-  "usable_sites": 0,
-  "spider_guard": null,
-  "spider_kind": null,
-  "status": "fail",
-  "http_code": 502,
-  "latency_ms": 3121,
-  "checked_at": "2027-01-01T08:45:27+00:00",
-  "note": "HTTP 502"
  }
 ]
